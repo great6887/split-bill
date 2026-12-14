@@ -1,0 +1,10 @@
+{
+  "name": "split-bill-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --no-warnings test/run.mjs",
+    "sim": "node --no-warnings sim/simulator.mjs sim/demo.txt"
+  }
+}

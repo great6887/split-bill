@@ -1,0 +1,18 @@
+# Cloudflare Worker config for the LINE split-bill bot. Nothing here is secret.
+# Deploy is NOT done yet: see README.md "部署步驟".
+name = "split-bill"
+main = "src/index.mjs"
+compatibility_date = "2025-01-01"
+
+# Secrets: never write values here or in chat. Set them interactively (the prompt hides input):
+#   npx wrangler secret put LINE_CHANNEL_SECRET
+#   npx wrangler secret put LINE_CHANNEL_ACCESS_TOKEN
+# The code reads env.LINE_CHANNEL_SECRET and env.LINE_CHANNEL_ACCESS_TOKEN.
+
+[[d1_databases]]
+binding = "DB"                 # the code uses env.DB
+database_name = "split-bill"
+# Run: npx wrangler d1 create split-bill
+# It prints a database_id (a UUID). Replace the placeholder below with it.
+database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"
+migrations_dir = "migrations"  # 0001.sql, 0002.sql ... applied in filename order
