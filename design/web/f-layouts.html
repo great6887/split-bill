@@ -25,8 +25,8 @@
 .who{display:flex;align-items:center;gap:4px;margin:14px 0;font-size:14px;color:var(--mt)}.who em{margin-left:auto;font-style:normal;color:var(--tx);font-variant-numeric:tabular-nums}
 .cta{width:100%;border:0;background:var(--pri);color:var(--bg);font:inherit;font-weight:600;font-size:16px;padding:14px;border-radius:999px}
 .pie{display:flex;align-items:center;gap:18px;margin-top:8px}.pc{width:124px;height:124px;border-radius:50%;flex:none;display:grid;place-items:center}.pc span{width:72px;height:72px;border-radius:50%;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center}.pc small{font-size:11px}.pc b{font-size:15px;font-weight:600}.pie ul{list-style:none;flex:1;display:grid;gap:7px;font-size:14px}.pie li{display:flex;align-items:center;gap:8px}.pie li i{width:9px;height:9px;border-radius:50%}.pie li b{margin-left:auto;font-weight:500;color:var(--mt)}
-.who2{display:flex;align-items:center;gap:8px}.hero2.neg2{background:var(--card);color:var(--tx);border:1.5px solid var(--neg)}.hero2.neg2 small{color:var(--mt);opacity:1}.hero2.neg2 .big{color:var(--neg)}
-.as{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mt);margin:-4px 0 12px}.as span{padding:4px 10px;border-radius:999px;background:var(--chip);color:var(--tx);cursor:pointer}.as .on{background:var(--pri);color:var(--bg)}
+.who2{display:flex;align-items:center;gap:8px}.hero2.neg2{background:var(--card);color:var(--tx);border:1.5px solid var(--neg)}.hero2.neg2 small{color:var(--mt);opacity:1}.hero2.neg2 .big{color:var(--neg)}.hero2.set2{background:var(--card);color:var(--tx);border:1.5px solid var(--ln)}.hero2.set2 small{color:var(--mt);opacity:1}.hero2.set2 .big{color:var(--mt)}
+.as{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mt);margin:-4px 0 12px}.as span{white-space:nowrap;padding:4px 10px;border-radius:999px;background:var(--chip);color:var(--tx);cursor:pointer}.as .on{background:var(--pri);color:var(--bg)}
 .theme{position:fixed;left:max(16px,calc(50% - 199px));bottom:24px;border:0;border-radius:999px;background:var(--chip);color:var(--tx);font:inherit;font-size:12px;padding:6px 11px}</style></head><body>
 <div class="bar0"><button data-v="1" onclick="sv(1)">版型 1</button><button data-v="2" onclick="sv(2)">版型 2</button><button data-v="3" onclick="sv(3)">版型 3</button></div>
 <div class="wrap"><div class="v" id="v1">
@@ -41,7 +41,7 @@
 <div class="note">版型 1｜單頁捲動：所有東西在一頁往下滑，最上面直接打字記帳，跟在 LINE 打字一樣；沒有底部分頁。</div>
 </div><div class="v" id="v2">
 <div class="hd"><div class="tt">北海道之旅</div><button class="ic">⚙︎</button></div>
-<div class="as">示範：用誰的手機打開 <span class="on" onclick="who(0)">小明</span><span onclick="who(1)">小美</span></div>
+<div class="as">示範：誰打開 <span class="on" onclick="who(0)">小明</span><span onclick="who(1)">小美</span><span onclick="who(2)">小美已結清</span></div>
 <div class="seg"><span class="on">總覽</span><span>明細</span><span>結算</span><span>帳本</span></div>
 <div class="grid">
  <div class="tile hero2" id="me"><div class="who2"><span class="av" style="background:#5B7B6A;width:26px;height:26px;font-size:10.92px">小</span><small>小明，你可以收回</small></div><div class="big num">8,400</div><small>你已付 20,000・你該分 11,600</small></div>
@@ -51,7 +51,7 @@
  <div class="tile wide"><small>每人淨額</small><div class="pr"><span class="av" style="background:#5B7B6A;width:24px;height:24px;font-size:10.08px">小</span><span>小明</span><span class="bar"><i class="g" style="width:100%"></i></span><b class="num pos">+8,400</b></div><div class="pr"><span class="av" style="background:#C08B5C;width:24px;height:24px;font-size:10.08px">小</span><span>小美</span><span class="bar"><i class="r" style="width:14.285714285714286%"></i></span><b class="num neg">−1,200</b></div><div class="pr"><span class="av" style="background:#8E7CA8;width:24px;height:24px;font-size:10.08px">阿</span><span>阿華</span><span class="bar"><i class="r" style="width:42.857142857142854%"></i></span><b class="num neg">−3,600</b></div><div class="pr"><span class="av" style="background:#6E8FA8;width:24px;height:24px;font-size:10.08px">A</span><span>Amy</span><span class="bar"><i class="r" style="width:42.857142857142854%"></i></span><b class="num neg">−3,600</b></div></div>
 </div>
 <button class="fab">＋ 新增一筆</button>
-<div class="note">版型 2｜儀表板：上方分段切換頁面，總覽是 2 欄的數字方塊；分類改成圓餅圖。最上面那格是「打開的人自己的」金額：網頁從 LINE 打開時知道你是誰，所以每個人看到的是自己的數字，旁邊寫名字避免誤會；全體的帳看下面的「每人淨額」。上方可以切換小明、小美示範。</div>
+<div class="note">版型 2｜儀表板：上方分段切換頁面，總覽是 2 欄的數字方塊；分類改成圓餅圖。最上面那格是「打開的人自己的」金額：網頁從 LINE 打開時知道你是誰，所以每個人看到的是自己的數字，旁邊寫名字避免誤會；全體的帳看下面的「每人淨額」。上方可以切換小明（要收錢）、小美（要付錢）、小美轉帳後（已結清）三種狀態。</div>
 </div><div class="v" id="v3">
 <div class="hd"><div><div class="tt">北海道之旅</div><div class="mt">點一個人看你們之間的帳</div></div></div>
 <div class="ppl"><div class="p on"><span class="av" style="background:#5B7B6A;width:52px;height:52px;font-size:21.84px">小</span><b>你</b><small class="num pos">+8,400</small></div><div class="p "><span class="av" style="background:#C08B5C;width:52px;height:52px;font-size:21.84px">小</span><b>小美</b><small class="num neg">−1,200</small></div><div class="p "><span class="av" style="background:#8E7CA8;width:52px;height:52px;font-size:21.84px">阿</span><b>阿華</b><small class="num neg">−3,600</small></div><div class="p "><span class="av" style="background:#6E8FA8;width:52px;height:52px;font-size:21.84px">A</span><b>Amy</b><small class="num neg">−3,600</small></div></div>
@@ -61,7 +61,7 @@
 <div class="note">版型 3｜以人為中心：上方是成員頭像，直接看「誰欠你、你欠誰」；新增用底部彈出的面板，不用換頁。</div>
 </div></div><button class="theme" onclick="tg()">◐ 深淺</button>
 <script>function sv(i){document.querySelectorAll('.v').forEach(e=>e.classList.toggle('on',e.id==='v'+i));document.querySelectorAll('.bar0 button').forEach(b=>b.classList.toggle('on',b.dataset.v==i));document.querySelector('.fab').style.display=i==2?'':'none';scrollTo(0,0)}
-const W=[["小明","#5B7B6A","小明，你可以收回","8,400","你已付 20,000・你該分 11,600",0],["小美","#C08B5C","小美，你還要付","1,200","你已付 10,400・你該分 11,600",1]];
-function who(i){const w=W[i],m=document.getElementById('me');m.classList.toggle('neg2',!!w[5]);m.querySelector('.av').textContent=w[0][0];m.querySelector('.av').style.background=w[1];m.querySelector('.who2 small').textContent=w[2];m.querySelector('.big').textContent=w[3];m.querySelector(':scope>small').textContent=w[4];document.querySelectorAll('.as span').forEach((s,j)=>s.classList.toggle('on',j===i))}
+const W=[["小明","#5B7B6A","小明，你可以收回","8,400","你已付 20,000・你該分 11,600",0],["小美","#C08B5C","小美，你要付","1,200","你已付 10,400・你該分 11,600",1],["小美","#C08B5C","小美，你已經結清了","0","你已付 11,600・你該分 11,600",2]];
+function who(i){const w=W[i],m=document.getElementById('me');m.classList.toggle('neg2',w[5]===1);m.classList.toggle('set2',w[5]===2);m.querySelector('.av').textContent=w[0][0];m.querySelector('.av').style.background=w[1];m.querySelector('.who2 small').textContent=w[2];m.querySelector('.big').textContent=w[3];m.querySelector(':scope>small').textContent=w[4];document.querySelectorAll('.as span').forEach((s,j)=>s.classList.toggle('on',j===i))}
 function tg(){const r=document.documentElement,d=r.classList.contains('dark')||(!r.classList.contains('light')&&matchMedia('(prefers-color-scheme:dark)').matches);r.classList.remove('dark','light');r.classList.add(d?'light':'dark')}
 const q=new URLSearchParams(location.search);sv(q.get('v')||1);if(q.get('w'))who(+q.get('w'));if(q.get('t'))document.documentElement.classList.add(q.get('t'))</script></body></html>

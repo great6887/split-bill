@@ -25,7 +25,7 @@ const v1=`<div class="v" id="v1">
 
 const v2=`<div class="v" id="v2">
 <div class="hd"><div class="tt">北海道之旅</div><button class="ic">⚙︎</button></div>
-<div class="as">示範：用誰的手機打開 <span class="on" onclick="who(0)">小明</span><span onclick="who(1)">小美</span></div>
+<div class="as">示範：誰打開 <span class="on" onclick="who(0)">小明</span><span onclick="who(1)">小美</span><span onclick="who(2)">小美已結清</span></div>
 <div class="seg"><span class="on">總覽</span><span>明細</span><span>結算</span><span>帳本</span></div>
 <div class="grid">
  <div class="tile hero2" id="me"><div class="who2">${av("小明",26)}<small>小明，你可以收回</small></div><div class="big num">8,400</div><small>你已付 20,000・你該分 11,600</small></div>
@@ -35,7 +35,7 @@ const v2=`<div class="v" id="v2">
  <div class="tile wide"><small>每人淨額</small>${[["小明",8400],...net].map(([n,v])=>`<div class="pr">${av(n,24)}<span>${n}</span><span class="bar"><i class="${v>0?"g":"r"}" style="width:${Math.abs(v)/84}%"></i></span><b class="num ${v>0?"pos":"neg"}">${v>0?"+":"−"}${f(Math.abs(v))}</b></div>`).join("")}</div>
 </div>
 <button class="fab">＋ 新增一筆</button>
-<div class="note">版型 2｜儀表板：上方分段切換頁面，總覽是 2 欄的數字方塊；分類改成圓餅圖。最上面那格是「打開的人自己的」金額：網頁從 LINE 打開時知道你是誰，所以每個人看到的是自己的數字，旁邊寫名字避免誤會；全體的帳看下面的「每人淨額」。上方可以切換小明、小美示範。</div>
+<div class="note">版型 2｜儀表板：上方分段切換頁面，總覽是 2 欄的數字方塊；分類改成圓餅圖。最上面那格是「打開的人自己的」金額：網頁從 LINE 打開時知道你是誰，所以每個人看到的是自己的數字，旁邊寫名字避免誤會；全體的帳看下面的「每人淨額」。上方可以切換小明（要收錢）、小美（要付錢）、小美轉帳後（已結清）三種狀態。</div>
 </div>`;
 
 const v3=`<div class="v" id="v3">
@@ -74,15 +74,15 @@ const css=`:root{${L}}@media(prefers-color-scheme:dark){:root:not(.light){${D}}}
 .who{display:flex;align-items:center;gap:4px;margin:14px 0;font-size:14px;color:var(--mt)}.who em{margin-left:auto;font-style:normal;color:var(--tx);font-variant-numeric:tabular-nums}
 .cta{width:100%;border:0;background:var(--pri);color:var(--bg);font:inherit;font-weight:600;font-size:16px;padding:14px;border-radius:999px}
 .pie{display:flex;align-items:center;gap:18px;margin-top:8px}.pc{width:124px;height:124px;border-radius:50%;flex:none;display:grid;place-items:center}.pc span{width:72px;height:72px;border-radius:50%;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center}.pc small{font-size:11px}.pc b{font-size:15px;font-weight:600}.pie ul{list-style:none;flex:1;display:grid;gap:7px;font-size:14px}.pie li{display:flex;align-items:center;gap:8px}.pie li i{width:9px;height:9px;border-radius:50%}.pie li b{margin-left:auto;font-weight:500;color:var(--mt)}
-.who2{display:flex;align-items:center;gap:8px}.hero2.neg2{background:var(--card);color:var(--tx);border:1.5px solid var(--neg)}.hero2.neg2 small{color:var(--mt);opacity:1}.hero2.neg2 .big{color:var(--neg)}
-.as{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mt);margin:-4px 0 12px}.as span{padding:4px 10px;border-radius:999px;background:var(--chip);color:var(--tx);cursor:pointer}.as .on{background:var(--pri);color:var(--bg)}
+.who2{display:flex;align-items:center;gap:8px}.hero2.neg2{background:var(--card);color:var(--tx);border:1.5px solid var(--neg)}.hero2.neg2 small{color:var(--mt);opacity:1}.hero2.neg2 .big{color:var(--neg)}.hero2.set2{background:var(--card);color:var(--tx);border:1.5px solid var(--ln)}.hero2.set2 small{color:var(--mt);opacity:1}.hero2.set2 .big{color:var(--mt)}
+.as{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mt);margin:-4px 0 12px}.as span{white-space:nowrap;padding:4px 10px;border-radius:999px;background:var(--chip);color:var(--tx);cursor:pointer}.as .on{background:var(--pri);color:var(--bg)}
 .theme{position:fixed;left:max(16px,calc(50% - 199px));bottom:24px;border:0;border-radius:999px;background:var(--chip);color:var(--tx);font:inherit;font-size:12px;padding:6px 11px}`;
 const html=`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>分帳 網頁 F 風格 3 種版型</title><style>${css}</style></head><body>
 <div class="bar0">${[1,2,3].map(i=>`<button data-v="${i}" onclick="sv(${i})">版型 ${i}</button>`).join("")}</div>
 <div class="wrap">${v1}${v2}${v3}</div><button class="theme" onclick="tg()">◐ 深淺</button>
 <script>function sv(i){document.querySelectorAll('.v').forEach(e=>e.classList.toggle('on',e.id==='v'+i));document.querySelectorAll('.bar0 button').forEach(b=>b.classList.toggle('on',b.dataset.v==i));document.querySelector('.fab').style.display=i==2?'':'none';scrollTo(0,0)}
-const W=[["小明","#5B7B6A","小明，你可以收回","8,400","你已付 20,000・你該分 11,600",0],["小美","#C08B5C","小美，你還要付","1,200","你已付 10,400・你該分 11,600",1]];
-function who(i){const w=W[i],m=document.getElementById('me');m.classList.toggle('neg2',!!w[5]);m.querySelector('.av').textContent=w[0][0];m.querySelector('.av').style.background=w[1];m.querySelector('.who2 small').textContent=w[2];m.querySelector('.big').textContent=w[3];m.querySelector(':scope>small').textContent=w[4];document.querySelectorAll('.as span').forEach((s,j)=>s.classList.toggle('on',j===i))}
+const W=[["小明","#5B7B6A","小明，你可以收回","8,400","你已付 20,000・你該分 11,600",0],["小美","#C08B5C","小美，你要付","1,200","你已付 10,400・你該分 11,600",1],["小美","#C08B5C","小美，你已經結清了","0","你已付 11,600・你該分 11,600",2]];
+function who(i){const w=W[i],m=document.getElementById('me');m.classList.toggle('neg2',w[5]===1);m.classList.toggle('set2',w[5]===2);m.querySelector('.av').textContent=w[0][0];m.querySelector('.av').style.background=w[1];m.querySelector('.who2 small').textContent=w[2];m.querySelector('.big').textContent=w[3];m.querySelector(':scope>small').textContent=w[4];document.querySelectorAll('.as span').forEach((s,j)=>s.classList.toggle('on',j===i))}
 function tg(){const r=document.documentElement,d=r.classList.contains('dark')||(!r.classList.contains('light')&&matchMedia('(prefers-color-scheme:dark)').matches);r.classList.remove('dark','light');r.classList.add(d?'light':'dark')}
 const q=new URLSearchParams(location.search);sv(q.get('v')||1);if(q.get('w'))who(+q.get('w'));if(q.get('t'))document.documentElement.classList.add(q.get('t'))</script></body></html>`;
 writeFileSync(new URL("f-layouts.html",import.meta.url),html);console.log("f-layouts.html",html.length);
