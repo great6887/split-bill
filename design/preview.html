@@ -1,0 +1,145 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>分帳機器人 介面預覽 v1.0</title><style>
+:root{--w:375px}*{box-sizing:border-box}html,body{overflow-x:hidden}body{margin:0;background:#F6F7F9;font:15px/1.5 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;color:#14171C}
+header{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #E5E7EB;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0 8px 0 0}.seg{display:flex;border:1px solid #E5E7EB;border-radius:10px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:6px 12px;font:inherit;cursor:pointer}.seg button.on{background:#2563EB;color:#fff}
+.legend{color:#6B7280;font-size:13px}.legend i{font-style:normal;background:#FDECEC;color:#C62D32;padding:0 4px;border-radius:4px}
+main{display:flex;flex-direction:column;align-items:center;padding:16px 0;gap:8px}@media(max-width:420px){:root{--w:100vw}.seg{display:none}.scr{border-radius:0}}
+h2{width:var(--w);font-size:15px;color:#6B7280;margin:24px 0 4px}
+.scr{width:var(--w);background:#fff;border-radius:16px;padding:14px 14px 10px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.scr h3{font-size:15px;margin:0}.req{margin:2px 0 10px;color:#6B7280;font-size:12px}
+.tag{font-size:11px;padding:1px 6px;border-radius:6px;margin-left:4px;vertical-align:2px}.tag.new{background:#E8F6EC;color:#15803D}.tag.chg{background:#FEF3E2;color:#92400E}
+.chat{background:#8CABD8;margin:0 -14px;padding:12px 10px;display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:6px;align-items:flex-start}.row.bot{justify-content:flex-end}.av.mem{background:#9CA3AF}
+.av{flex:0 0 32px;height:32px;border-radius:50%;background:#06C755;color:#fff;font-size:14px;display:grid;place-items:center;font-weight:700}
+.bub{background:#fff;border-radius:16px;padding:8px 12px;max-width:calc(var(--w) - 96px);font-size:15px;line-height:1.45;word-break:break-word}
+.row.bot .bub{background:#E9FBD9}
+.ln{display:block;white-space:pre-wrap}.ln.over{background:#FDECEC;color:#C62D32}
+.qr{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;padding-top:4px}.qr span{flex:0 0 auto;background:#fff;border:1px solid #2563EB;color:#2563EB;border-radius:999px;padding:5px 12px;font-size:13px}
+.confirm{margin-left:auto;margin-right:38px;display:flex;background:#fff;border-radius:12px;overflow:hidden;max-width:78%}.confirm span{flex:1;text-align:center;padding:9px;font-size:14px;color:#2563EB}.confirm span+span{border-left:1px solid #E5E7EB;color:#6B7280}
+.note{margin:8px 2px 0;color:#6B7280;font-size:13px}
+</style><header><h1>分帳機器人 介面預覽</h1><div class="seg"><button data-w="320">320</button><button data-w="375" class="on">375</button></div>
+<span class="legend">整張卡片寬＝手機寬，泡泡最寬＝手機寬 − 96px（接近 LINE）。超過 16 字寬的行標 <i>紅色</i></span></header><main>
+<h2>A. v1.1 新增或修改（優先 review）</h2><section class="scr" id="U-01"><h3>U-01 選人分攤說明 <b class="tag chg">修改</b></h3><p class="req">R-SPL-03</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">（按 Quick Reply「選人分攤」）</div></div><div class="row bot"><div class="bub"><span class="ln">#12 拉麵　要誰分？</span><span class="ln">目前全員均分，每人 NT$105</span><span class="ln">成員：小明、小美、阿華、Amy</span><span class="ln">只要部分人分，直接打：</span><span class="ln">#12 不含 小明</span><span class="ln">#12 只有 小明 小美</span></div><div class="av">分</div></div>
+  
+  <div class="qr"><span>全員均分</span></div></div>
+  <p class="note">純文字＋1 顆 Quick Reply，不是 Flex。範例裡的名字用這本帳加入順序的前兩位。成員名單照 R-UI-01 自動換行，每行不超過 16 字寬。</p></section><section class="scr" id="U-02"><h3>U-02 帳本列表 <b class="tag new">新增</b></h3><p class="req">R-LED-13</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">帳本列表</div></div><div class="row bot"><div class="bub"><span class="ln">📚 帳本列表（3 本）</span><span class="ln">第1本 北海道</span><span class="ln">　已結清・11/02 開帳</span><span class="ln">第2本 沖繩</span><span class="ln">　已刪除・12/01 開帳</span><span class="ln">第3本 墾丁</span><span class="ln">　進行中・12/14 開帳</span><span class="ln">看某一本：看帳 第2本</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">每本占兩行：第一行序號＋名稱（名稱照 R-UI-02 截短），第二行縮排一個全形空白，寫狀態和開帳日期（UTC+8，MM/DD）。依建立先後排序。</p></section><section class="scr" id="U-03"><h3>U-03 看帳 第N本 <b class="tag new">新增</b></h3><p class="req">R-LED-14</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">看帳 第2本</div></div><div class="row bot"><div class="bub"><span class="ln">📒 第2本 沖繩（已刪除）</span><span class="ln">總花費 NT$12,600</span><span class="ln">&nbsp;</span><span class="ln">每人 已付／應分（NT$）</span><span class="ln">小明　8,000／4,200</span><span class="ln">小美　4,600／4,200</span><span class="ln">阿華　0／4,200</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">內容和 U-11 看帳一樣，只是第一行加上「第N本」和狀態（進行中不寫狀態）。</p></section><section class="scr" id="U-04"><h3>U-04 紀錄 第N本 <b class="tag new">新增</b></h3><p class="req">R-LED-14</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">紀錄 第1本</div></div><div class="row bot"><div class="bub"><span class="ln">🧾 第1本 北海道（已結清）</span><span class="ln">11/05 20:13 小明</span><span class="ln">　封存帳本</span><span class="ln">11/05 19:40 小美</span><span class="ln">　還款 #9 → 小明 NT$800</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">格式同 U-21 紀錄；第一行換成帳本序號、名稱與狀態。</p></section><section class="scr" id="U-05"><h3>U-05 找不到第N本 <b class="tag new">新增</b></h3><p class="req">R-LED-15</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">看帳 第5本</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 找不到第5本</span><span class="ln">打「帳本列表」看有哪些帳本</span></div><div class="av">分</div></div>
+  
+  </div>
+  </section><section class="scr" id="U-06"><h3>U-06 帳本名稱是篩選詞 <b class="tag new">新增</b></h3><p class="req">R-LED-16</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">開帳 支出</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️「支出」是紀錄的篩選詞</span><span class="ln">請換一個帳本名稱</span></div><div class="av">分</div></div>
+  
+  </div>
+  </section><section class="scr" id="U-07"><h3>U-07 結清（確認） <b class="tag chg">修改</b></h3><p class="req">R-LED-09</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">結清</div></div><div class="row bot"><div class="bub"><span class="ln">還有 2 筆轉帳沒結清</span><span class="ln">仍要封存「北海道」嗎？</span><span class="ln">封存後只能看，不能記帳</span></div><div class="av">分</div></div>
+  <div class="confirm"><span class="pri">封存</span><span class="">取消</span></div>
+  </div>
+  <p class="note">全部結清時第一行改成「全部結清了」。確認框按鈕建議用「封存／取消」，比「確定」清楚。不再寫「讓我退出群組」。</p></section><section class="scr" id="U-08"><h3>U-08 結清（完成） <b class="tag chg">修改</b></h3><p class="req">R-LED-09・R-LED-12</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">（按「封存」）</div></div><div class="row bot"><div class="bub"><span class="ln">📦「北海道」已封存</span><span class="ln">還是可以看帳、結算、紀錄</span><span class="ln">打「開帳」開新的一本</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">機器人留在群組，不呼叫 leave。</p></section><section class="scr" id="U-09"><h3>U-09 記帳時指定分類 <b class="tag new">新增</b></h3><p class="req">R-EXP-17</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">晚餐 3000 住宿</div></div><div class="row bot"><div class="bub"><span class="ln">✅ #14 晚餐</span><span class="ln">NT$3,000</span><span class="ln">小明付・全員 4 人分</span><span class="ln">每人 NT$750</span><span class="ln">分類：住宿</span></div><div class="av">分</div></div>
+  
+  <div class="qr"><span>全員均分</span><span>選人分攤</span><span>記錯了，取消</span></div></div>
+  <p class="note">沿用 U-10 記帳確認，分類那行顯示指定的分類。</p></section><section class="scr" id="U-10"><h3>U-10 被移除的成員寫入 <b class="tag new">新增</b></h3><p class="req">R-MEM-10</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">（小美）拉麵 500</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 小美已經不在這本帳裡</span><span class="ln">要回來，請別人打「加人 小美」</span></div><div class="av">分</div></div>
+  
+  </div>
+  </section><section class="scr" id="U-11"><h3>U-11 看帳（12 人以內） <b class="tag chg">修改</b></h3><p class="req">R-SET-01・R-SET-09・R-PAY-06</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">看帳</div></div><div class="row bot"><div class="bub"><span class="ln">📒 北海道</span><span class="ln">總花費 NT$48,320</span><span class="ln">&nbsp;</span><span class="ln">每人 已付／應分（NT$）</span><span class="ln">小明　20,000／12,080</span><span class="ln">小美　16,320／12,080</span><span class="ln">阿華　12,000／12,080</span><span class="ln">Amy　0／12,080</span><span class="ln">&nbsp;</span><span class="ln">分類</span><span class="ln">餐飲 NT$18,320　38%</span><span class="ln">住宿 NT$24,000　50%</span><span class="ln">交通 NT$6,000　12%</span><span class="ln">&nbsp;</span><span class="ln">最近 5 筆</span><span class="ln">#14 晚餐 NT$3,000・小明</span><span class="ln">#13 還款 小美→小明 NT$800</span><span class="ln">#12 拉麵 ¥1,500・小明</span><span class="ln">#11 計程車 NT$600・阿華</span><span class="ln">#10 門票 NT$1,800・小美</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">每人那幾行只寫兩個數字「已付／應分」，欄名和 NT$ 只在小標寫一次，320 寬的手機也不會折行。占比用最大餘數法，加總剛好 100%。成員名字超過 4 個全形字寬時截成 4 字＋「…」（只在這張表）。</p></section><section class="scr" id="U-12"><h3>U-12 看帳（超過 12 人） <b class="tag new">新增</b></h3><p class="req">R-SET-10</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">看帳</div></div><div class="row bot"><div class="bub"><span class="ln">📒 畢旅</span><span class="ln">總花費 NT$156,000</span><span class="ln">&nbsp;</span><span class="ln">每人淨額（＋應收／−應付）</span><span class="ln">小明　+NT$8,400</span><span class="ln">小美　−NT$1,200</span><span class="ln">阿華　−NT$1,200</span><span class="ln">…（共 13 人，一人一行）</span><span class="ln">&nbsp;</span><span class="ln">分類</span><span class="ln">住宿 NT$96,000　62%</span><span class="ln">餐飲 NT$60,000　38%</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">超過 12 人時不列已付和應分，只列淨額；分類和最近 5 筆照常。</p></section><h2>B. 已完成的回覆：只調整文字排版</h2><section class="scr" id="U-13"><h3>U-13 開帳 </h3><p class="req">R-LED-02・R-LED-03</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">開帳 北海道</div></div><div class="row bot"><div class="bub"><span class="ln">📒 已開帳「北海道」</span><span class="ln">結算幣別 TWD</span><span class="ln">記帳：拉麵 1500</span><span class="ln">外幣先設匯率：匯率 JPY 0.21</span><span class="ln">打「說明」看全部指令</span></div><div class="av">分</div></div>
+  
+  </div>
+  </section><section class="scr" id="U-14"><h3>U-14 記帳確認（台幣） </h3><p class="req">R-EXP-06・R-EXP-07</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">晚餐 3000</div></div><div class="row bot"><div class="bub"><span class="ln">✅ #14 晚餐</span><span class="ln">NT$3,000</span><span class="ln">小明付・全員 4 人分</span><span class="ln">每人 NT$750</span><span class="ln">分類：餐飲</span></div><div class="av">分</div></div>
+  
+  <div class="qr"><span>全員均分</span><span>選人分攤</span><span>記錯了，取消</span></div></div>
+  <p class="note">第二行只放金額，讓數字最醒目。</p></section><section class="scr" id="U-15"><h3>U-15 記帳確認（外幣、部分人） </h3><p class="req">R-EXP-06・R-SPL-02・R-FX-09</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">拉麵 1500 JPY 只有 小明 小美</div></div><div class="row bot"><div class="bub"><span class="ln">✅ #12 拉麵</span><span class="ln">¥1,500（約 NT$315）</span><span class="ln">小明付・2 人分</span><span class="ln">分攤：小明、小美</span><span class="ln">每人約 NT$158</span><span class="ln">分類：餐飲</span></div><div class="av">分</div></div>
+  
+  <div class="qr"><span>全員均分</span><span>選人分攤</span><span>記錯了，取消</span></div></div>
+  <p class="note">不是全員時多一行「分攤：…」。每人金額有餘數時寫「約」，餘數照 R-SPL-06 分配。</p></section><section class="scr" id="U-15b"><h3>U-15b 代別人記帳（X付） </h3><p class="req">R-EXP-03・R-EXP-14</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">（小美）晚餐 3000 阿華付</div></div><div class="row bot"><div class="bub"><span class="ln">✅ #15 晚餐</span><span class="ln">NT$3,000</span><span class="ln">阿華付・全員 4 人分</span><span class="ln">每人 NT$750</span><span class="ln">分類：餐飲</span></div><div class="av">分</div></div>
+  
+  <div class="qr"><span>全員均分</span><span>選人分攤</span><span>記錯了，取消</span></div></div>
+  <p class="note">「晚餐 3000 阿華」「晚餐 3000 @阿華」結果相同。</p></section><section class="scr" id="U-16"><h3>U-16 選人結果 </h3><p class="req">R-SPL-02・R-SPL-11</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">#12 不含 阿華</div></div><div class="row bot"><div class="bub"><span class="ln">✏️ #12 拉麵 改成 3 人分</span><span class="ln">分攤：小明、小美、Amy</span><span class="ln">每人約 NT$105</span></div><div class="av">分</div></div>
+  
+  </div>
+  </section><section class="scr" id="U-17"><h3>U-17 還款確認 </h3><p class="req">R-PAY-01・R-PAY-03</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">還款 小明 800</div></div><div class="row bot"><div class="bub"><span class="ln">💵 #13 還款</span><span class="ln">小美 → 小明 NT$800</span><span class="ln">打「結算」看最新清單</span></div><div class="av">分</div></div>
+  
+  <div class="qr"><span>記錯了，取消</span></div></div>
+  </section><section class="scr" id="U-18"><h3>U-18 結算 </h3><p class="req">R-SET-05・R-SET-06</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">結算</div></div><div class="row bot"><div class="bub"><span class="ln">💸 北海道 結算</span><span class="ln">要轉 2 筆：</span><span class="ln">小美 → 小明　NT$800</span><span class="ln">阿華 → 小明　NT$400</span><span class="ln">&nbsp;</span><span class="ln">每人淨額（＋應收／−應付）</span><span class="ln">小明　+NT$1,200</span><span class="ln">小美　−NT$800</span><span class="ln">阿華　−NT$400</span><span class="ln">&nbsp;</span><span class="ln">已記錄的還款</span><span class="ln">#13 小美 → 小明　NT$800</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">轉帳清單放最上面，一行一筆，長按就能複製。</p></section><section class="scr" id="U-19"><h3>U-19 全部結清 </h3><p class="req">R-SET-07</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">結算</div></div><div class="row bot"><div class="bub"><span class="ln">🎉 北海道 全部結清</span><span class="ln">可以打「結清」封存帳本</span></div><div class="av">分</div></div>
+  
+  </div>
+  </section><section class="scr" id="U-20"><h3>U-20 匯率 </h3><p class="req">R-FX-02・R-FX-03</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">匯率 JPY 0.21</div></div><div class="row bot"><div class="bub"><span class="ln">💱 1 JPY = 0.21 TWD</span><span class="ln">只影響之後的新支出</span></div><div class="av">分</div></div>
+  
+  </div>
+  </section><section class="scr" id="U-21"><h3>U-21 紀錄 </h3><p class="req">R-LOG-05</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">紀錄</div></div><div class="row bot"><div class="bub"><span class="ln">🧾 最近操作</span><span class="ln">12/14 11:05 小美</span><span class="ln">　刪除支出 #12 拉麵</span><span class="ln">12/14 11:02 阿華</span><span class="ln">　修改 #11 金額 500→600</span><span class="ln">12/14 10:58 小明</span><span class="ln">　新增支出 #12 拉麵</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">每筆兩行：時間＋操作者一行，動作縮排一行。原本一行寫完會超過 16 字寬。最多 10 筆，新的在上面。</p></section><section class="scr" id="U-22"><h3>U-22 刪帳本後的紀錄 </h3><p class="req">R-LOG-06・R-LOG-07</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">紀錄</div></div><div class="row bot"><div class="bub"><span class="ln">已刪除的帳本：北海道</span><span class="ln">12/14 11:00 小美</span><span class="ln">　刪除帳本 北海道</span><span class="ln">12/14 10:41 小明</span><span class="ln">　新增支出 #20 晚餐</span></div><div class="av">分</div></div>
+  
+  </div>
+  </section><section class="scr" id="U-23"><h3>U-23 刪除確認 </h3><p class="req">R-EDT-06・R-LED-06</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">刪 #12</div></div><div class="row bot"><div class="bub"><span class="ln">確定要刪除 #12 拉麵？</span><span class="ln">¥1,500・小明付</span></div><div class="av">分</div></div>
+  <div class="confirm"><span class="pri">刪除</span><span class="">取消</span></div>
+  </div>
+  <p class="note">刪帳本的確認文字：「確定要刪除帳本「北海道」？／刪除後不能再記帳／紀錄還是查得到」。按鈕建議「刪除／取消」。</p></section><section class="scr" id="U-24"><h3>U-24 刪除完成 </h3><p class="req">R-EDT-07</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">（按「刪除」）</div></div><div class="row bot"><div class="bub"><span class="ln">🗑️ 已刪除 #12 拉麵</span><span class="ln">¥1,500・可在「紀錄」查到</span></div><div class="av">分</div></div>
+  
+  </div>
+  </section><section class="scr" id="U-25"><h3>U-25 修改 </h3><p class="req">R-EDT-01・R-EDT-03</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">改 #12 金額 1800</div></div><div class="row bot"><div class="bub"><span class="ln">✏️ #12 拉麵 已修改</span><span class="ln">金額 ¥1,500 → ¥1,800</span><span class="ln">約 NT$378（沿用原匯率）</span></div><div class="av">分</div></div>
+  
+  </div>
+  </section><section class="scr" id="U-26"><h3>U-26 成員 </h3><p class="req">R-MEM-04・R-MEM-06・R-MEM-07</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">加人 小華</div></div><div class="row bot"><div class="bub"><span class="ln">👋 已新增成員「小華」</span><span class="ln">幫他記帳：拉麵 300 小華付</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">改名：「✏️ 小明 改名為 Ming／歷史帳目不變」。移除：「已移除「小華」／歷史帳目保留」。</p></section><section class="scr" id="U-27"><h3>U-27 沒有帳本 </h3><p class="req">R-ERR-06・R-LOG-08</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">看帳</div></div><div class="row bot"><div class="bub"><span class="ln">這個群組還沒有帳本</span><span class="ln">打「開帳 名稱」開始</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">兩行。引號統一用「」（01 寫的是『』，建議一起統一）。</p></section><section class="scr" id="U-28"><h3>U-28 說明 </h3><p class="req">R-ERR-07</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">說明</div></div><div class="row bot"><div class="bub"><span class="ln">📖 分帳指令</span><span class="ln">【記帳】</span><span class="ln">拉麵 1500</span><span class="ln">拉麵 1500 JPY</span><span class="ln">晚餐 3000 小明付</span><span class="ln">晚餐 3000 住宿</span><span class="ln">【選人】</span><span class="ln">啤酒 600 不含 小美</span><span class="ln">#12 只有 小明 小美</span><span class="ln">【查看】</span><span class="ln">看帳　結算　紀錄</span><span class="ln">帳本列表　看帳 第2本</span><span class="ln">【修改】</span><span class="ln">改 #12 金額 1800</span><span class="ln">刪 #12</span><span class="ln">【其他】</span><span class="ln">還款 小明 500</span><span class="ln">匯率 JPY 0.21</span><span class="ln">改名 新名字</span><span class="ln">加人 小華　移除 小華</span><span class="ln">開帳 北海道 JPY</span><span class="ln">結清　刪帳本</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">分組列出，每行一個範例，窄螢幕不會折行。「結清」不再寫「並退群」。</p></section><h2>C. 錯誤訊息</h2><section class="scr" id="U-29"><h3>U-29 錯誤訊息一覽 </h3><p class="req">R-ERR-01~05・R-SPL-08~10・R-PAY-07~08・R-FX-05~08・R-EDT-10・R-MEM-05・R-LED-04・R-LED-10</p>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">拉麵 -5</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 金額要大於 0</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 金額太大</span><span class="ln">上限 NT$100,000,000</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 不支援的幣別 JPN</span><span class="ln">可用：TWD JPY KRW USD</span><span class="ln">EUR HKD CNY THB</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 還沒設定 JPY 匯率</span><span class="ln">請先打：匯率 JPY 0.21</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 找不到「小名」</span><span class="ln">目前成員：小明、小美、阿華</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 不能還給自己</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 名字「小美」已經有人用了</span><span class="ln">換一個</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 找不到 #99</span><span class="ln">打「看帳」看目前編號</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ #12 已經刪除了</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ #13 是還款，只能改金額</span><span class="ln">例如：改 #13 金額 300</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ #13 是還款，沒有分攤人</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 分攤的人不能是空的</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 換算後不到最小單位</span><span class="ln">請確認金額與匯率</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 這本帳已封存（唯讀）</span><span class="ln">打「開帳」開新的一本</span></div><div class="av">分</div></div><div class="row bot"><div class="bub"><span class="ln">⚠️ 已經有帳本「北海道」</span><span class="ln">直接打「拉麵 1500」記帳</span></div><div class="av">分</div></div>
+  
+  </div>
+  <p class="note">所有錯誤都用「⚠️ 」開頭，第一行說錯在哪，第二行說怎麼做。上限金額照結算幣別顯示。</p></section>
+</main><script>{const q=new URLSearchParams(location.search).get("w");if(q){document.documentElement.style.setProperty("--w",q+"px");document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x.dataset.w===q))}}document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{document.documentElement.style.setProperty("--w",b.dataset.w+"px");document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x===b))})</script></html>
