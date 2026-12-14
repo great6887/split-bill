@@ -22,7 +22,7 @@ h2{width:var(--w);font-size:15px;color:#6B7280;margin:24px 0 4px}
 </style><header><h1>分帳機器人 介面預覽</h1><div class="seg"><button data-w="320">320</button><button data-w="375" class="on">375</button></div>
 <span class="legend">整張卡片寬＝手機寬，泡泡最寬＝手機寬 − 96px（接近 LINE）。超過 16 字寬的行標 <i>紅色</i></span></header><main>
 <h2>A. v1.1 新增或修改（優先 review）</h2><section class="scr" id="U-01"><h3>U-01 選人分攤說明 <b class="tag chg">修改</b></h3><p class="req">R-SPL-03</p>
-  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">（按 Quick Reply「選人分攤」）</div></div><div class="row bot"><div class="bub"><span class="ln">#12 拉麵　要誰分？</span><span class="ln">目前全員均分，每人 NT$105</span><span class="ln">成員：小明、小美、阿華、Amy</span><span class="ln">只要部分人分，直接打：</span><span class="ln">#12 不含 小明</span><span class="ln">#12 只有 小明 小美</span></div><div class="av">分</div></div>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">（按 Quick Reply「選人分攤」）</div></div><div class="row bot"><div class="bub"><span class="ln">#12 拉麵　要誰分？</span><span class="ln">目前全員均分</span><span class="ln">每人 NT$78（小明 NT$81）</span><span class="ln">成員：小明、小美、阿華、Amy</span><span class="ln">只要部分人分，直接打：</span><span class="ln">#12 不含 小明</span><span class="ln">#12 只有 小明 小美</span></div><div class="av">分</div></div>
   
   <div class="qr"><span>全員均分</span></div></div>
   <p class="note">純文字＋1 顆 Quick Reply，不是 Flex。範例裡的名字用這本帳加入順序的前兩位。成員名單照 R-UI-01 自動換行，每行不超過 16 字寬。</p></section><section class="scr" id="U-02"><h3>U-02 帳本列表 <b class="tag new">新增</b></h3><p class="req">R-LED-13</p>
@@ -54,7 +54,7 @@ h2{width:var(--w);font-size:15px;color:#6B7280;margin:24px 0 4px}
   
   </div>
   <p class="note">機器人留在群組，不呼叫 leave。</p></section><section class="scr" id="U-09"><h3>U-09 記帳時指定分類 <b class="tag new">新增</b></h3><p class="req">R-EXP-17</p>
-  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">晚餐 3000 住宿</div></div><div class="row bot"><div class="bub"><span class="ln">✅ #14 晚餐</span><span class="ln">NT$3,000</span><span class="ln">小明付・全員 4 人分</span><span class="ln">每人 NT$750</span><span class="ln">分類：住宿</span></div><div class="av">分</div></div>
+  <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">機場接送 3000 交通</div></div><div class="row bot"><div class="bub"><span class="ln">✅ #14 機場接送</span><span class="ln">NT$3,000</span><span class="ln">小明付・全員 4 人分</span><span class="ln">每人 NT$750</span><span class="ln">分類：交通</span></div><div class="av">分</div></div>
   
   <div class="qr"><span>全員均分</span><span>選人分攤</span><span>記錯了，取消</span></div></div>
   <p class="note">沿用 U-10 記帳確認，分類那行顯示指定的分類。</p></section><section class="scr" id="U-10"><h3>U-10 被移除的成員寫入 <b class="tag new">新增</b></h3><p class="req">R-MEM-10</p>
@@ -69,7 +69,7 @@ h2{width:var(--w);font-size:15px;color:#6B7280;margin:24px 0 4px}
   <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">看帳</div></div><div class="row bot"><div class="bub"><span class="ln">📒 畢旅</span><span class="ln">總花費 NT$156,000</span><span class="ln">&nbsp;</span><span class="ln">每人淨額（NT$）</span><span class="ln">小明　+8,400</span><span class="ln">小美　−1,200</span><span class="ln">阿華　−1,200</span><span class="ln">…（共 13 人，一人一行）</span><span class="ln">&nbsp;</span><span class="ln">分類</span><span class="ln">住宿 NT$96,000　62%</span><span class="ln">餐飲 NT$60,000　38%</span></div><div class="av">分</div></div>
   
   </div>
-  <p class="note">超過 12 人時不列已付和應分，只列淨額；分類和最近 5 筆照常。淨額表和 U-11 一樣，NT$ 只寫在小標。＋是應收回、−是要付出，說明打「說明」可看。</p></section><h2>B. 已完成的回覆：只調整文字排版</h2><section class="scr" id="U-13"><h3>U-13 開帳 </h3><p class="req">R-LED-02・R-LED-03</p>
+  <p class="note">超過 12 人時不列已付和應分，只列淨額；分類和最近 5 筆照常。淨額表和 U-11 一樣，NT$ 只寫在小標。+ 是應收回、− 是要付出，說明打「說明」可看。</p></section><h2>B. 已完成的回覆：只調整文字排版</h2><section class="scr" id="U-13"><h3>U-13 開帳 </h3><p class="req">R-LED-02・R-LED-03</p>
   <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">開帳 北海道</div></div><div class="row bot"><div class="bub"><span class="ln">📒 已開帳「北海道」</span><span class="ln">結算幣別 TWD</span><span class="ln">記帳：拉麵 1500</span><span class="ln">外幣先設匯率：匯率 JPY 0.21</span><span class="ln">打「說明」看全部指令</span></div><div class="av">分</div></div>
   
   </div>
@@ -81,7 +81,7 @@ h2{width:var(--w);font-size:15px;color:#6B7280;margin:24px 0 4px}
   <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">拉麵 1500 JPY 只有 小明 小美</div></div><div class="row bot"><div class="bub"><span class="ln">✅ #12 拉麵</span><span class="ln">¥1,500（約 NT$315）</span><span class="ln">小明付・2 人分</span><span class="ln">分攤：小明、小美</span><span class="ln">每人 NT$157（小明 NT$158）</span><span class="ln">分類：餐飲</span></div><div class="av">分</div></div>
   
   <div class="qr"><span>全員均分</span><span>選人分攤</span><span>記錯了，取消</span></div></div>
-  <p class="note">不是全員時多一行「分攤：…」。有餘數時先寫多數人的金額，再把多分 1 元的人寫在括號裡（照 R-SPL-06：付款人有分攤就由付款人吸收，否則照加入順序）；誰付多少看得清楚。</p></section><section class="scr" id="U-15b"><h3>U-15b 代別人記帳（X付） </h3><p class="req">R-EXP-03・R-EXP-14</p>
+  <p class="note">不是全員時多一行「分攤：…」。有餘數時先寫多數人的金額，再把多分到餘數的人寫在括號裡（照 R-SPL-06：付款人有分攤就由付款人吸收，否則照加入順序）；誰付多少看得清楚。</p></section><section class="scr" id="U-15b"><h3>U-15b 代別人記帳（X付） </h3><p class="req">R-EXP-03・R-EXP-14</p>
   <div class="chat"><div class="row me"><div class="av mem">人</div><div class="bub">（小美）晚餐 3000 阿華付</div></div><div class="row bot"><div class="bub"><span class="ln">✅ #15 晚餐</span><span class="ln">NT$3,000</span><span class="ln">阿華付・全員 4 人分</span><span class="ln">每人 NT$750</span><span class="ln">分類：餐飲</span></div><div class="av">分</div></div>
   
   <div class="qr"><span>全員均分</span><span>選人分攤</span><span>記錯了，取消</span></div></div>
