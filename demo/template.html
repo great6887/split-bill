@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>分帳機器人 互動預覽</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #2b2f36; font-family: -apple-system, "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif; }
+  .app { max-width: 430px; margin: 0 auto; height: 100%; height: 100dvh; display: flex; flex-direction: column; background: #8cabd9; overflow: hidden; }
+  .banner { background: #fff7d6; color: #5a4a00; font-size: 12px; line-height: 1.4; padding: 6px 10px; border-bottom: 1px solid #eadf9f; overflow-wrap: anywhere; }
+  .topbar { background: #f7f7f7; padding: 8px 10px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #ddd; }
+  .topbar h1 { font-size: 16px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button { font: inherit; cursor: pointer; }
+  .reset { border: 1px solid #bbb; background: #fff; border-radius: 14px; padding: 4px 10px; font-size: 14px; }
+  .speakers { background: #f7f7f7; display: flex; gap: 6px; padding: 6px 10px; overflow-x: auto; border-bottom: 1px solid #e3e3e3; align-items: center; }
+  .speakers .lbl { font-size: 12px; color: #555; white-space: nowrap; }
+  .spk { border: 1px solid #c5c5c5; background: #fff; border-radius: 16px; padding: 4px 10px; font-size: 14px; white-space: nowrap; }
+  .spk.on { background: #06c755; border-color: #06c755; color: #fff; }
+  .chat { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 10px 8px 4px; }
+  .row { display: flex; margin: 6px 0; align-items: flex-start; gap: 6px; }
+  .row.me { justify-content: flex-end; }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex: none; color: #333; }
+  .col { max-width: calc(100% - 48px); min-width: 0; display: flex; flex-direction: column; }
+  .row.me .col { align-items: flex-end; }
+  .who { font-size: 11px; color: #2c3e50; margin: 0 0 2px 4px; }
+  .bubble { padding: 8px 11px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font-size: 15px; line-height: 1.45; max-width: 100%; }
+  .me .bubble { background: #8de055; border-top-right-radius: 4px; }
+  .bot .bubble { background: #fff; border-top-left-radius: 4px; }
+  .sys { text-align: center; font-size: 12px; color: #fff; margin: 8px 0; }
+  .sys span { background: rgba(0,0,0,.18); border-radius: 10px; padding: 2px 10px; }
+  .qr { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .qr button { border: 1px solid #fff; background: rgba(255,255,255,.92); color: #1a73e8; border-radius: 16px; padding: 5px 12px; font-size: 14px; }
+  .card { background: #fff; border-radius: 14px; overflow: hidden; min-width: 0; max-width: 100%; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .card .body { padding: 12px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .card .foot { border-top: 1px solid #eee; display: flex; }
+  .card .foot button, .tpl .acts button { flex: 1; border: 0; background: #fff; color: #1a73e8; padding: 10px 6px; font-size: 15px; border-right: 1px solid #eee; }
+  .tpl .acts button:last-child, .card .foot button:last-child { border-right: 0; }
+  .tpl .acts { display: flex; border-top: 1px solid #eee; }
+  .flex-box { display: flex; flex-direction: column; gap: 4px; }
+  .flex-h { flex-direction: row; gap: 8px; align-items: baseline; }
+  .flex-h > * { min-width: 0; }
+  .flex-sep { border-top: 1px solid #e5e7eb; margin: 6px 0; }
+  .examples { background: #f0f0f0; display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; }
+  .examples button { border: 1px solid #ccc; background: #fff; border-radius: 14px; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+  .inputbar { background: #fff; display: flex; gap: 6px; padding: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .inputbar input { flex: 1; min-width: 0; font-size: 16px; padding: 8px 12px; border: 1px solid #ccc; border-radius: 20px; }
+  .inputbar button { background: #06c755; color: #fff; border: 0; border-radius: 20px; padding: 8px 14px; font-size: 16px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner">預覽：目前程式（第 3 段）的實際行為，不是 v1.1 需求。畫面樣式之後會照設計師的 02-ui.md 調整。</div>
+  <div class="topbar"><h1>北海道出遊（分帳機器人）</h1><button class="reset" id="reset">重置</button></div>
+  <div class="speakers" id="speakers"><span class="lbl">發言人</span></div>
+  <div class="chat" id="chat"></div>
+  <div class="examples" id="examples"></div>
+  <form class="inputbar" id="form"><input id="input" placeholder="輸入訊息，例如 拉麵 1500" autocomplete="off" enterkeyhint="send"><button type="submit">送出</button></form>
+</div>
+<script>/*__BUNDLE__*/</script>
+<script>
+(function () {
+  const chat = document.getElementById("chat");
+  let speaker = "小明";
+  let people = ["小明", "小美", "阿華", "Amy"];
+  const EXAMPLES = ["開帳 北海道 JPY", "匯率 JPY 0.21", "拉麵 1500", "晚餐 3000 小明付", "看帳", "結算", "還款 小明 500", "紀錄", "刪帳本"];
+
+  const scroll = () => { chat.scrollTop = chat.scrollHeight; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  function renderSpeakers() {
+    const box = document.getElementById("speakers");
+    box.querySelectorAll(".spk").forEach((b) => b.remove());
+    for (const p of people) {
+      const b = el("button", "spk" + (p === speaker ? " on" : ""), p); b.type = "button";
+      b.onclick = () => { speaker = p; renderSpeakers(); };
+      box.appendChild(b);
+    }
+    const add = el("button", "spk", "＋ 加成員"); add.type = "button";
+    add.onclick = () => { const n = (prompt("新成員的名字") || "").trim(); if (n && !people.includes(n)) { people.push(n); speaker = n; renderSpeakers(); } };
+    box.appendChild(add);
+  }
+
+  function sys(t) { const d = el("div", "sys"); d.appendChild(el("span", "", t)); chat.appendChild(d); scroll(); }
+
+  function userBubble(who, text) {
+    const row = el("div", "row me"); const col = el("div", "col");
+    col.appendChild(el("div", "who", who)); col.appendChild(el("div", "bubble", text));
+    row.appendChild(col); chat.appendChild(row); scroll();
+  }
+
+  function actionOf(a) { return a && (a.type === "postback" || a.type === "uri" || a.type === "message") ? a : null; }
+
+  function flexNode(n) {
+    if (!n) return null;
+    if (n.type === "text") {
+      const t = el("div", "", n.text); t.style.color = n.color || "#14171C";
+      if (n.weight === "bold") t.style.fontWeight = "bold";
+      if (n.size === "lg") t.style.fontSize = "16px"; if (n.size === "sm") t.style.fontSize = "13px"; if (n.size === "xs") t.style.fontSize = "12px";
+      if (n.align === "end") t.style.textAlign = "right";
+      if (n.flex === 1) t.style.flex = "1";
+      t.style.overflowWrap = "anywhere";
+      return t;
+    }
+    if (n.type === "separator") return el("div", "flex-sep");
+    if (n.type === "box") {
+      const b = el("div", "flex-box" + (n.layout === "horizontal" || n.layout === "baseline" ? " flex-h" : ""));
+      (n.contents || []).forEach((c) => { const x = flexNode(c); if (x) b.appendChild(x); });
+      return b;
+    }
+    if (n.type === "button") return null; // buttons go to the footer
+    if (n.type === "image") return el("div", "", "[圖片]");
+    return null;
+  }
+
+  function postbackBtn(label, data, who) {
+    const b = el("button", "", label); b.type = "button";
+    b.onclick = () => { sys(who + " 按下「" + label + "」"); botCall(() => window.Bot.postback(who, data)); };
+    return b;
+  }
+
+  function botMessage(m, who) {
+    const row = el("div", "row bot"); row.appendChild(el("div", "avatar", "分帳"));
+    const col = el("div", "col"); col.appendChild(el("div", "who", "分帳機器人"));
+    if (m.type === "text") {
+      col.appendChild(el("div", "bubble", m.text));
+      if (m.quickReply && m.quickReply.items) {
+        const qr = el("div", "qr");
+        for (const it of m.quickReply.items) {
+          const a = it.action;
+          if (a.type === "postback") qr.appendChild(postbackBtn(a.label, a.data, who));
+          else { const b = el("button", "", a.label); b.type = "button"; qr.appendChild(b); }
+        }
+        col.appendChild(qr);
+      }
+    } else if (m.type === "template" && m.template && m.template.type === "confirm") {
+      const card = el("div", "card tpl"); card.appendChild(el("div", "body", m.template.text));
+      const acts = el("div", "acts");
+      for (const a of m.template.actions) acts.appendChild(a.type === "postback" ? postbackBtn(a.label, a.data, who) : el("button", "", a.label));
+      card.appendChild(acts); col.appendChild(card);
+    } else if (m.type === "flex") {
+      const card = el("div", "card"); const body = el("div", "body");
+      const c = m.contents; const bubbles = c.type === "carousel" ? c.contents : [c];
+      for (const bub of bubbles) {
+        const bn = flexNode(bub.body || bub.header); if (bn) body.appendChild(bn);
+        card.appendChild(body);
+        const foot = bub.footer ? (bub.footer.contents || []) : [];
+        const btns = [];
+        const collect = (n) => { if (!n) return; if (n.type === "button" && n.action) btns.push(n); (n.contents || []).forEach(collect); };
+        foot.forEach(collect);
+        if (btns.length) { const f = el("div", "foot"); btns.forEach((b) => f.appendChild(b.action.type === "postback" ? postbackBtn(b.action.label, b.action.data, who) : el("button", "", b.action.label))); card.appendChild(f); }
+      }
+      col.appendChild(card);
+    } else {
+      col.appendChild(el("div", "bubble", m.altText || "[" + m.type + "]"));
+    }
+    row.appendChild(col); chat.appendChild(row); scroll();
+  }
+
+  let queue = Promise.resolve();
+  function botCall(fn) {
+    queue = queue.then(async () => {
+      const who = speaker;
+      try { const msgs = await fn(); msgs.forEach((m) => botMessage(m, who)); }
+      catch (e) { sys("錯誤：" + (e && e.message || e)); }
+    });
+    return queue;
+  }
+
+  async function sendText(text) {
+    if (!text) return;
+    const who = speaker;
+    userBubble(who, text);
+    await botCall(() => window.Bot.say(who, text));
+  }
+
+  async function start() {
+    await window.Bot.reset();
+    chat.innerHTML = "";
+    sys("群組已建立。先選發言人，再輸入「開帳 北海道」");
+  }
+
+  renderSpeakers();
+  const ex = document.getElementById("examples");
+  for (const t of EXAMPLES) { const b = el("button", "", t); b.type = "button"; b.onclick = () => sendText(t); ex.appendChild(b); }
+  document.getElementById("form").onsubmit = (e) => { e.preventDefault(); const i = document.getElementById("input"); const t = i.value.trim(); i.value = ""; sendText(t); };
+  document.getElementById("reset").onclick = () => { queue = queue.then(start); };
+
+  window.Preview = { sendText, setSpeaker: (p) => { speaker = p; renderSpeakers(); }, postback: (who, data) => { sys(who + " 送出 postback"); return botCall(() => window.Bot.postback(who, data)); }, ready: false };
+  const go = () => start().then(() => { window.Preview.ready = true; });
+  if (window.Bot) go(); else window.addEventListener("bot-ready", go);
+})();
+</script>
+</body>
+</html>
