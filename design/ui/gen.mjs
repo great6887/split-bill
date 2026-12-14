@@ -1,5 +1,5 @@
 import { S } from "./screens.mjs";
-import { writeFileSync } from "node:fs";
+import { writeFileSync, readFileSync, existsSync } from "node:fs";
 // 寬度：全形 1、半形（ASCII、¥、→ 以外的符號照 East Asian Width 粗估）0.5
 export const w = (line) => [...line].reduce((a, ch) => {
   const c = ch.codePointAt(0);
@@ -34,6 +34,26 @@ let md = `# 02 介面說明（v1.0）
 - [ ] U-R8 同一則訊息裡，段落之間空一行；段落小標（每人、分類、最近 5 筆）單獨一行。
 - [ ] U-R9 不回覆的情況照 R-EXP-13、R-EXP-14、R-EXP-18、R-ERR-06：沒有畫面。
 
+## v1.1 要寫程式的 13 項對照
+01 裡標 \`[ ]\`、要改程式的 v1.1 需求共 13 項（R-SEC-16 是測試計畫，不算）。12 項有自己的畫面，1 項沒有：
+
+| 需求 | 畫面 |
+|---|---|
+| R-SPL-03 選人說明 | U-01 |
+| R-LED-13 帳本列表 | U-02 |
+| R-LED-14 看帳／紀錄 第N本 | U-03、U-04 |
+| R-LED-15 找不到第N本 | U-05 |
+| R-LED-16 名稱是篩選詞 | U-06 |
+| R-LED-09 結清不退群 | U-07、U-08 |
+| R-EXP-17 記帳指定分類 | U-09 |
+| R-MEM-10 被移除成員 | U-10 |
+| R-SET-09 分類占比 | U-11 |
+| R-SET-10 超過 12 人 | U-12 |
+| R-UI-01、R-UI-02 每行 16 字寬、截短 | 共同規則 U-R2、U-R3，套用在所有畫面 |
+| **R-EXP-14 判斷是不是記帳** | **沒有獨立畫面** |
+
+R-EXP-14 是判斷規則，不是新的回覆：判斷成記帳時用現有的記帳確認（U-14、U-15，\`晚餐 3000 Amy\` 等同 X付，見 U-15b）；判斷成聊天時不回覆（U-R9）；不支援的幣別用 U-29 的錯誤訊息。所以沒有要新設計的畫面。
+
 `;
 for (const g of ["A","B","C"]) {
   md += `## ${G[g]}\n\n`;
@@ -49,10 +69,10 @@ for (const g of ["A","B","C"]) {
   }
 }
 md += `## 待確認問題
-1. 確認框按鈕從「確定／取消」改成「刪除／取消」「封存／取消」，是否同意？（U-07、U-23）
-2. 看帳每人那張表一行寫成「小明　20,000／12,080」，欄名「已付／應分」和 NT$ 只在小標寫一次，是否同意？（U-11）
-3. 引號統一成「」，01 的 R-ERR-06、R-LED-15 原文用『』，是否一起改？（U-R7）
-4. 機器人名稱和頭像還沒定（R-SEC-15），預覽先用「分帳小幫手」。
+1. 確認框按鈕從「確定／取消」改成「刪除／取消」「封存／取消」。（U-07、U-23）PM、QA 同意。
+2. 看帳每人那張表一行寫成「小明　20,000／12,080」，欄名「已付／應分」和 NT$ 只在小標寫一次；淨額表（U-12、U-18）也一樣。（U-11）PM、QA 同意。
+3. 引號統一成「」，01 一起改並記在 01 的變更紀錄。（U-R7）PM、QA 同意。
+4. 機器人名稱和頭像（R-SEC-15）由冠達決定，決定前先用「分帳小幫手」。
 
 ## 第 1 輪 Review
 
@@ -64,7 +84,10 @@ md += `## 待確認問題
 | 嚴苛的測試工人 | | | | |
 | 冠達（最後確認） | | | | |
 `;
-writeFileSync(new URL("../../docs/02-ui.md", import.meta.url), md);
+const OUT = new URL("../../docs/02-ui.md", import.meta.url);
+// 保留大家已經填進 review 表的內容
+if (existsSync(OUT)) { const old = readFileSync(OUT, "utf8"); const i = old.indexOf("## 第 1 輪 Review"); if (i >= 0) md = md.slice(0, md.indexOf("## 第 1 輪 Review")) + old.slice(i); }
+writeFileSync(OUT, md);
 
 // ---------- HTML ----------
 const esc = (t) => t.replace(/&/g,"&amp;").replace(/</g,"&lt;");
