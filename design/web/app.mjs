@@ -8,7 +8,7 @@ const CAT={餐飲:["","#C08B5C","#C08B5C"],住宿:["","#5B7B6A","#5B7B6A"],交�
 // 項目, 付款人, 金額(TWD), 分類, 日期, 原幣別註記
 const E=[["晚餐 燒肉","小明",3000,"餐飲","12/14"],["計程車","阿華",600,"交通","12/14"],["拉麵","小明",900,"餐飲","12/13","JPY 4,500"],["藥妝","小美",2400,"購物","12/13"],["民宿 1 晚","Amy",6000,"住宿","12/13"],["海鮮丼","小美",6300,"餐飲","12/12"],["咖啡","Amy",900,"餐飲","12/12"],["旭山動物園","小美",3600,"門票活動","12/12"],["JR 周遊券","阿華",9300,"交通","12/11"],["機場接送","Amy",3000,"交通","12/11"],["飯店 2 晚","小明",18000,"住宿","12/11"]];
 const IC={餐飲:'<path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2.2 1-3.5 3.5-3.5 7 0 1.5 1 2.5 3.5 2.5"/>',住宿:'<path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="12" r="1.7"/>',交通:'<path d="M4 17h16v-4l-2.2-5H6.2L4 13zM6.5 17v2M17.5 17v2M4 13h16"/>',門票活動:'<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 7v2.5M14 11v2M14 15.5V17"/>',購物:'<path d="M5.5 8h13l-1 12h-11zM9 8V6.5a3 3 0 0 1 6 0V8"/>',其他:'<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
-search:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',set:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',book:'<path d="M6 4h12v16H8a2 2 0 0 1-2-2zM6 16a2 2 0 0 1 2-2h10"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',rec:'<path d="M6 3.5h12v17l-2.4-1.5-2.4 1.5-2.4-1.5-2.4 1.5-2.4-1.5zM9.5 9h5M9.5 13h5"/>',info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.1"/>',warn:'<path d="M12 4l9 16H3zM12 10v4M12 17v.1"/>',eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',ref:'<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/>',copy:'<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/>',more:'<circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/>',trash:'<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>'};
+search:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',set:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',book:'<path d="M6 4h12v16H8a2 2 0 0 1-2-2zM6 16a2 2 0 0 1 2-2h10"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',rec:'<path d="M6 3.5h12v17l-2.4-1.5-2.4 1.5-2.4-1.5-2.4 1.5-2.4-1.5zM9.5 9h5M9.5 13h5"/>',info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.1"/>',warn:'<path d="M12 4l9 16H3zM12 10v4M12 17v.1"/>',eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',ref:'<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/>',copy:'<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/>',more:'<circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/>',trash:'<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',pen:'<path d="M4 20l4-1 11-11-3-3L5 16zM14 7l3 3"/>',user:'<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',cash:'<rect x="3" y="6.5" width="18" height="11" rx="2.5"/><circle cx="12" cy="12" r="2.5"/>',fx:'<path d="M4 8h13l-3-3M20 16H7l3 3"/>'};
 const I=(k,z=20)=>`<svg class="ico" width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
 const ce=(k)=>`<span class="em ln">${I(k,22)}</span>`;
 const TOT=E.reduce((a,e)=>a+e[2],0); // 54,000
@@ -37,14 +37,14 @@ ${seg("home")}<div class="grid">
 </div>${fab}
 ${note("總覽：最上面那格是打開的人自己的金額，標題帶名字；結清的人看到灰色的「你已經結清了」。分類占比用最大餘數法，加起來剛好 100%。")}`;
 
-S.list=`${hdr("北海道之旅")}${seg("list")}
+S.list=`${hdr("北海道之旅")}${seg("list")}<div class="sub2"><span class="on" onclick="go('list')">帳目</span><span class="" onclick="go('log')">更動紀錄</span></div>
 <div class="search">${I("search",18)}<span>搜尋項目，例如「拉麵」</span></div>
 <div class="fl"><b>付款人</b><span class="on">全部</span>${M.map(n=>`<span>${n}</span>`).join("")}</div>
 <div class="fl"><b>分類</b><span class="on">全部</span>${catAmt.map(c=>`<span>${c[0]}</span>`).join("")}</div>
 ${["12/14","12/13","12/12","12/11"].map(d=>{const g=E.filter(e=>e[4]===d);return `<div class="sec"><span>${d}</span><span class="num">${f(g.reduce((a,e)=>a+e[2],0))}</span></div><div class="card">${g.map(row).join("")}</div>`}).join("")}
 ${fab}${note("明細：依付款人或分類篩選，可以搜尋；依日期分組，右邊是當天小計。外幣那筆在小字寫原幣金額。點任一筆打開編輯面板。")}`;
 
-S.filter=`${hdr("北海道之旅")}${seg("list")}
+S.filter=`${hdr("北海道之旅")}${seg("list")}<div class="sub2"><span class="on" onclick="go('list')">帳目</span><span class="" onclick="go('log')">更動紀錄</span></div>
 <div class="search on">${I("search",18)}<span class="tx">拉麵</span><em>✕</em></div>
 <div class="fl"><b>付款人</b><span>全部</span><span class="on">小明</span>${M.slice(1).map(n=>`<span>${n}</span>`).join("")}</div>
 <div class="fl"><b>分類</b><span>全部</span><span class="on">餐飲</span>${catAmt.filter(c=>c[0]!=="餐飲").map(c=>`<span>${c[0]}</span>`).join("")}</div>
@@ -146,7 +146,26 @@ S.parseerr=`<div class="dim">${hdr("北海道之旅")}${seg("home")}<div class="
 <button class="cta off" disabled>儲存</button></div>
 ${note("打字看不懂：聊天室會安靜不回，但網頁要說話。框變紅，下面一行提示，欄位保持空白讓人手動填；金額沒填前「儲存」不能按。")}`;
 
-const NAV=[["總覽","home"],["明細","list"],["篩選後","filter"],["新增","add"],["編輯","edit"],["編輯「⋯」選單","editmenu"],["刪除確認","del"],["結算（收錢的人）","settle"],["還款確認","repay"],["結算（轉錢的人・清單更新）","settle2"],["結算（不在群組）","nogroup"],["新增（打字看不懂）","parseerr"],["帳本","books"],["帳本「⋯」選單","bookmenu"],["結清確認","closeconf"],["舊帳","old"],["不是成員","nomem"],["空帳本","empty"],["被移出","removed"]];
+S.settle3=`${hdr("北海道之旅")}${seg("settle")}
+<div class="card todo"><div class="tdh">你要做的事<small>小明</small></div>${todo("阿華","小明",3600,"確認收到")}
+<div class="td dn tap" onclick="go('repayedit')"><div class="trh">${av("小美",28)}<span class="arr">→</span>${av("小明",28)}<b class="nm">小美 → 小明</b><b class="num">NT$1,200</b></div><div class="tdone">${I("check",15)} 已還・還款 #12・小美 21:40<span class="chev">›</span></div></div></div>
+<div class="sec"><span>全部轉帳</span><span>還剩 1 筆</span></div>
+<div class="card">${tline("阿華","小明",3600)}${tline("小美","小明",1200,"已還・#12",{done:1})}</div>
+${remind(false)}
+${note("對方已標記（小明打開）：小美先按了「我已轉帳」，只記一筆還款 #12。小明這一行的按鈕換成一行字「已還・還款 #12・小美 21:40」，兩個人都不能再按。金額有錯就點這一行，打開還款 #12 的編輯面板修改或刪除。")}`;
+S.repayedit=`<div class="dim">${hdr("北海道之旅")}${seg("settle")}<div class="card"><div class="tl"><span class="nm">小美 → 小明</span></div></div></div>
+<div class="sheet2"><div class="grab"></div><div class="sth"><a onclick="go('settle3')">取消</a><b>還款 #12</b><button class="ic sm3">${I("more",18)}</button></div><div class="mt cen2" style="margin:-8px 0 10px">小美 記・12/14 21:40</div>
+<div class="trh cen">${av("小美",36)}<span class="arr">→</span>${av("小明",36)}</div><div class="mt cen2">小美 還給 小明</div>
+<div class="amt"><span>NT$</span><b class="num edt">1,200</b></div><div class="mt cen2" style="margin-bottom:18px">金額不對就點數字修改；要刪除在右上角「⋯」</div>
+<button class="cta">儲存修改</button></div>
+${note("還款的編輯面板：和支出的編輯面板一樣，只有一顆主按鈕，刪除收在「⋯」。改或刪都會寫進更動紀錄。")}`;
+const LG=[["12/14",[["pen","小明","修改 #1 晚餐 燒肉","金額 2,800 → 3,000","21:52"],["cash","小美","新增 還款 #12","小美 → 小明 NT$1,200","21:40"],["trash","阿華","刪除 #9 便利商店","NT$320・阿華 付","21:15"],["plus","阿華","新增 #10 計程車","NT$600・阿華 付・4 人分","20:30"],["pen","Amy","修改 #8 咖啡","分攤 4 人 → 3 人（不含 小明）","18:02"]]],["12/13",[["fx","小明","更新匯率","JPY 0.21 → 0.20","23:10"],["user","小明","改名","阿華華 → 阿華","22:47"],["plus","小明","新增 #7 拉麵","JPY 4,500・小明 付","19:20"]]],["12/11",[["user","Amy","加入帳本","第 4 位成員","09:12"],["book","小明","開帳 北海道之旅","","09:00"]]]];
+S.log=`${hdr("北海道之旅")}${seg("list")}`+`<div class="sub2"><span class="" onclick="go('list')">帳目</span><span class="on" onclick="go('log')">更動紀錄</span></div>`+`
+<div class="fl"><b>篩選</b><span class="on">全部</span><span>支出</span><span>還款</span><span>成員</span></div>
+${LG.map(([d,xs])=>`<div class="sec"><span>${d}</span></div><div class="card">${xs.map(([ic,who,what,det,t])=>`<div class="lg2"><span class="em ln ${ic==="trash"?"red":""}">${I(ic,20)}</span><span class="t"><b>${what}</b>${det?`<small>${det}</small>`:""}<small class="by">${av(who,16)}${who}・${t}</small></span></div>`).join("")}</div>`).join("")}
+${note("更動紀錄：放在「明細」裡，上方切換「帳目／更動紀錄」。新增、修改、刪除支出，新增、修改、刪除還款，成員加入、改名、移除，匯率更新，開帳和結清，全部列出來，新的排上面。修改會寫出「改了什麼：舊 → 新」，刪除用紅色圖示。可以依支出、還款、成員篩選，跟聊天室的「紀錄」一樣。")}`;
+
+const NAV=[["總覽","home"],["明細","list"],["篩選後","filter"],["更動紀錄","log"],["新增","add"],["編輯","edit"],["編輯「⋯」選單","editmenu"],["刪除確認","del"],["結算（收錢的人）","settle"],["還款確認","repay"],["結算（對方已標記）","settle3"],["還款 #12 編輯","repayedit"],["結算（轉錢的人・清單更新）","settle2"],["結算（不在群組）","nogroup"],["新增（打字看不懂）","parseerr"],["帳本","books"],["帳本「⋯」選單","bookmenu"],["結清確認","closeconf"],["舊帳","old"],["不是成員","nomem"],["空帳本","empty"],["被移出","removed"]];
 const css=base+`
 .bar0{overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}.bar0 button{flex:none;padding:7px 12px}
 .fab{display:none}.fab2{position:fixed;right:max(20px,calc(50% - 195px));bottom:24px;border:0;background:var(--pri);color:var(--bg);font:inherit;font-weight:600;font-size:15px;padding:14px 20px;border-radius:999px;box-shadow:0 6px 20px #3F5E4E40}
@@ -182,13 +201,16 @@ const css=base+`
 .em.ln{background:none;color:var(--pri);width:30px}.em.ln.mtc{color:var(--mt)}
 .todo{padding:6px 16px 16px;border:1.5px solid var(--pri)}.tdh{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;padding:10px 0 4px}.td{padding:12px 0}.td+.td{border-top:1px solid var(--ln)}.td.chg{background:var(--sel);margin:0 -16px;padding:12px 16px}.tsub{font-size:12px;color:var(--mt);margin:6px 0 0 70px;display:flex;align-items:center;gap:4px}.cta.s{margin-top:10px;padding:11px;font-size:15px}
 .amtc.cp{cursor:copy}.amtc.cp b{border-bottom:1px dashed var(--mt)}
-.tl{display:flex;align-items:center;gap:10px;padding:12px 18px;font-size:14px}.tl+.tl{border-top:1px solid var(--ln)}.tl .nm{flex:1;min-width:0}.tl b{font-weight:500}.tl.done{opacity:.45}.tl.chg small{color:var(--acc)}
+.tl{display:flex;align-items:center;gap:10px;padding:12px 18px;font-size:14px}.tl+.tl{border-top:1px solid var(--ln)}.tl .nm{flex:1;min-width:0;white-space:nowrap}.tl b{font-weight:500}.tl.done{opacity:.45}.tl.chg small{color:var(--acc)}
 .out{display:flex;align-items:center;justify-content:center;gap:6px}.out.off{opacity:.4}.why.c{justify-content:center;margin:10px 0 0}
 .ic.sm3{width:32px;height:32px;justify-self:end;background:none}.ic.sm3.on{background:var(--chip)}.rel{position:relative}
 .pop{position:absolute;right:16px;top:52px;z-index:3;background:var(--card);border-radius:16px;box-shadow:0 10px 30px #00000026;padding:6px;min-width:170px}.pop a{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;font-size:15px;cursor:pointer}.pop a.red{color:var(--neg)}.pop.r2{top:56px;right:12px}
 .db .dp{background:var(--pri);color:var(--bg)}
 .chips .ico{color:var(--pri)}.chips .on .ico{color:inherit}
-@media(max-width:340px){.tsub{margin-left:0}.trh .av,.trh .arr{display:none}.trh .nm{margin-left:0}.tb2{margin-left:0}.sec{flex-wrap:wrap;gap:4px}.tb{margin-left:0}.pie{gap:12px}.pc{width:108px;height:108px}}`;
+.sub2{display:flex;gap:18px;margin:-4px 4px 14px;font-size:15px}.sub2 span{color:var(--mt);padding-bottom:4px;cursor:pointer}.sub2 .on{color:var(--tx);font-weight:600;border-bottom:2px solid var(--pri)}
+.tdone{display:flex;align-items:center;gap:6px;margin:8px 0 0 70px;font-size:13px;color:var(--pos)}.tdone .chev{margin-left:auto;font-size:18px}.td.dn .trh{opacity:.6}
+.lg2{display:flex;gap:10px;padding:12px 16px}.lg2+.lg2{border-top:1px solid var(--ln)}.lg2 .t{gap:2px}.lg2 .by{display:flex;align-items:center;gap:5px;font-size:12px;margin-top:2px}.em.ln.red{color:var(--neg)}
+@media(max-width:340px){.tdone{margin-left:0}.tsub{margin-left:0}.trh .av,.trh .arr{display:none}.trh .nm{margin-left:0}.tb2{margin-left:0}.sec{flex-wrap:wrap;gap:4px}.tb{margin-left:0}.pie{gap:12px}.pc{width:108px;height:108px}}`;
 const html=`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>分帳 網頁 全部頁面（版型 2・F 風格）</title><style>${css}</style></head><body>
 <div class="bar0"><label>示範畫面</label><select id="nav" onchange="go(this.value)">${NAV.map(([t,k])=>`<option value="${k}">${t}</option>`).join("")}</select></div>
 <div class="wrap">${NAV.map(([,k])=>`<div class="v" id="v-${k}">${S[k]}</div>`).join("")}</div><button class="theme" onclick="tg()">◐ 深淺</button>
