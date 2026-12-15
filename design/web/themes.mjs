@@ -38,3 +38,13 @@ h = h.replace("</style>", css + "</style>")
      .replace(/<title>[^<]*<\/title>/, "<title>分帳 網頁 候選風格 1–4</title>");
 writeFileSync(new URL("f-themes.html", import.meta.url), h);
 console.log("ok", h.length);
+// 每個候選各出一份獨立檔：固定風格、拿掉風格選單
+import { mkdirSync } from "node:fs";
+for (const n of ["2", "3", "4"]) {
+  const d = new URL(`candidate-${n}/`, import.meta.url); mkdirSync(d, { recursive: true });
+  const s = h.replace(/<label>風格<\/label><select id="th"[\s\S]*?<\/select><\/div><div class="bar0">/, "")
+             .replace("function th(n){", "function th(n){n='" + n + "';")
+             .replace("document.getElementById('th').value=n", "0")
+             .replace(/<title>[^<]*<\/title>/, `<title>分帳 網頁 候選 ${n}</title>`);
+  writeFileSync(new URL("f-app.html", d), s);
+}
