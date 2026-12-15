@@ -22,7 +22,7 @@
 - [x] 正負金額：淺色 #00661A 7.2:1／#B0005A 7.0:1；深色 #39FF14／#FF5CAD
 
 ## 和團隊規則或效能的取捨
-- 字型從 Google Fonts 載入（有 `display=swap`，沒網路會退回系統字）。正式版要評估是否改成自帶字型檔。
+- 字型已內嵌：Fredoka 42 KB＋Nunito 21 KB（woff2，只留用到的拉丁字元與數字，base64 寫進 f-app.html），整個檔案 154 KB，不連任何外部網址。斷網測試兩個字型都是 loaded。
 - 中文字仍是系統字（Fredoka／Nunito 沒有中文字）。
 
 ## 順手修正

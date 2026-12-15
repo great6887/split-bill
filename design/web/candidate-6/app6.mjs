@@ -173,6 +173,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;transi
 .mode{flex:none;font-size:0.8125rem;min-height:36px;padding:0 12px;border-radius:12px;background:var(--sf)}
 @media(max-width:340px){.big{font-size:2.875rem}.amtin .num{font-size:3.25rem}.nb{grid-template-columns:28px 40px 1fr 64px;gap:8px}}
 `;
+const b64 = n => readFileSync(new URL("fonts/" + n + ".woff2", import.meta.url)).toString("base64");
+const FONTS = `@font-face{font-family:Fredoka;src:url(data:font/woff2;base64,${b64("Fredoka")}) format("woff2");font-weight:300 700;font-display:swap}@font-face{font-family:Nunito;src:url(data:font/woff2;base64,${b64("Nunito")}) format("woff2");font-weight:200 1000;font-display:swap}`;
 const css6 = `
 :root{--bg:#FFFFFF;--sf:#F2F2F2;--tx:#000000;--mt:#404040;--ln:#D4D4D4;--pri:#000000;--onp:#FFFFFF;--pos:#00661A;--neg:#B0005A;
 --g:#39FF14;--gi:#000000;--r:#FF1493;--ri:#000000;--gy:#E5E5E5;--y:#FFAA00;--yi:#000000;--b:#00FFFF;--bi:#000000;
@@ -226,7 +228,7 @@ html:root .bal.pay .big,html:root .bal.done .big{color:#000}
 @media (prefers-reduced-motion:reduce){body:before,.v.on>*{animation:none!important}button{transition:none}html{scroll-snap-type:none}}
 `;
 const NAV = [["總覽（小明・要收）","home&w=0"],["總覽（小美・要付）","home&w=1"],["總覽（小美・已結清）","home&w=2"],["明細","list"],["記一筆","add"],["編輯","edit"],["結算","settle"],["帳本","books"],["更動紀錄","log"]];
-const html = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>分帳 網頁 候選 6（skill 原汁原味：活力色塊）</title><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap"><style>${css}${css6}</style></head><body>
+const html = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>分帳 網頁 候選 6（skill 原汁原味：活力色塊）</title><style>${FONTS}</style><style>${css}${css6}</style></head><body>
 <div class="bar0"><label>示範畫面</label><select id="nav" onchange="nv(this.value)">${NAV.map(([t, k]) => `<option value="${k}">${t}</option>`).join("")}</select><button class="mode" onclick="tg()">深淺</button></div>
 <main class="wrap">${Object.entries(S).map(([k, v]) => `<div class="v" id="v-${k}"><h1 class="sr">${({home:"總覽",list:"明細",add:"記一筆",edit:"編輯",settle:"結算",books:"帳本",log:"更動紀錄"})[k]}</h1>${v}</div>`).join("")}</main>
 <script>function go(k){document.querySelectorAll('.v').forEach(e=>e.classList.toggle('on',e.id==='v-'+k));document.querySelectorAll('.tb,.dock').forEach(t=>t.style.display=t.closest('.v.on')?'':'none');scrollTo(0,0)}
