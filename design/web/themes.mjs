@@ -24,7 +24,7 @@ const T = {
     X: `html[data-th="4"]{color-scheme:dark}.card,.tile,.todo{border-radius:20px!important;box-shadow:none!important;border:1px solid #1F1F1F}.hero2{border:1px solid #14532D}.big{font-weight:700}.fab2{box-shadow:0 0 0 1px #34D39955!important}.ban.warn{background:#3A3322!important;color:#E8D3A0!important}`
   }
 };
-let css = `:root{--k1:#C08B5C;--k2:#5B7B6A;--k3:#A3B5A6;--k4:#D9C3A5;--k5:#B8B2A7;--k6:#CFC9BE}`;
+let css = `.hero2.neg2,.card.neg2,.tile.neg2{border:1.5px solid var(--neg)!important}:root{--k1:#C08B5C;--k2:#5B7B6A;--k3:#A3B5A6;--k4:#D9C3A5;--k5:#B8B2A7;--k6:#CFC9BE}`;
 for (const [n, t] of Object.entries(T)) {
   const s = `html[data-th="${n}"]`, L = t.L || t.D;
   css += `${s}:not(.dark){${tok(L)}}${s}.dark{${tok(t.D)}}@media(prefers-color-scheme:dark){${s}:not(.light):not(.dark){${tok(t.D)}}}`;
