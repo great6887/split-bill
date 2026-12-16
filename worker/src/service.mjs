@@ -113,6 +113,11 @@ async function route(ctx) {
   else return null;
 
   let ledger = await db.first("SELECT * FROM ledgers WHERE group_id=? AND status!='deleted' ORDER BY id DESC LIMIT 1", groupKey);
+  if (cmd?.book !== undefined) {
+    if (await ctx.seen()) return null;
+    await ctx.commit([]);
+    return showBook(ctx, groupKey, cmd);
+  }
   if (cmd?.type === "books") {
     if (await ctx.seen()) return null;
     await ctx.commit([]);
@@ -188,6 +193,41 @@ async function quietJoin(ctx, ledger) {
 
 const STATUS_TEXT = { active: "進行中", archived: "已結清", deleted: "已刪除" };
 const taipeiDate = (iso) => { const d = new Date(Date.parse(iso) + 8 * 3600e3).toISOString(); return `${d.slice(5, 7)}/${d.slice(8, 10)}`; };
+async function showBook(ctx, groupKey, cmd) {
+  const books = await groupBooks(ctx, groupKey);
+  const b = cmd.book >= 1 ? books[cmd.book - 1] : null;
+  if (!b) return { replies: T(`⚠️ 找不到第${cmd.book}本\n打「帳本列表」看有哪些帳本`) };
+  const row = await ctx.db.first("SELECT * FROM ledgers WHERE id=?", b.id);
+  const st = await loadState(ctx.db, row);
+  const tag = b.status === "active" ? "" : `（${STATUS_TEXT[b.status]}）`;
+  const head = `第${cmd.book}本 ${b.name}${tag}`;
+  if (cmd.type === "log") {
+    const out = await showLog(ctx, st, cmd.filter);
+    out.replies.text = `🧾 ${head}\n` + out.replies.text.replace(/^🧾 最近操作\n/, "");
+    return out;
+  }
+  const out = await ledgerView(st);
+  out.replies.text = out.replies.text.replace(/^📒 [^\n]*?　/, `📒 ${head}　`);
+  if (ctx.env.LIFF_ID && ctx.src.type === "group") {
+    const token = await ensureToken(ctx.db, row);
+    out.replies.text += `\n\n打開網頁看帳：https://liff.line.me/${ctx.env.LIFF_ID}?l=${token}`;
+  }
+  return out;
+}
+
+async function ledgerView(st) {
+      const rep = report(st);
+      const people = st.members.filter((m) => m.status === "in" || rep.rows.get(m.id).paid || rep.rows.get(m.id).owed)
+        .map((m) => ({ name: m.display_name, paid: rep.rows.get(m.id).paid, owe: rep.rows.get(m.id).owed }));
+      const recent = [...st.live.map((e) => ({ seq: e.seq, r: { no: e.seq, item: e.item, amount: e.orig_amount, cur: e.currency, payer: st.nameOf(e.payer_id) } })),
+        ...st.settlements.map((p) => ({ seq: p.seq, r: { no: p.seq, item: "還款", amount: p.amount, cur: st.settle, payer: `${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)}` } }))]
+        .sort((a, b) => b.seq - a.seq).slice(0, 5).map((x) => x.r);
+      const msg = R.ledgerText({ name: st.ledger.name, settleCur: st.settle, total: rep.total, people, recent });
+      const cats = Object.entries(rep.byCategory).sort((a, b) => b[1] - a[1]);
+      if (cats.length) msg.text += "\n\n分類\n" + cats.map(([c, v]) => `${c}　${R.money(v, st.settle)}（${Math.round((v * 100) / rep.total)}%）`).join("\n");
+      return { replies: msg };
+    }
+
 async function groupBooks(ctx, groupKey) {
   return ctx.db.all("SELECT id, name, status, created_at FROM ledgers WHERE group_id=? ORDER BY id", groupKey);
 }
@@ -281,18 +321,7 @@ async function run(ctx, ledger, cmd) {
       return { replies: T(`💱 匯率已更新：1 ${cmd.cur} = ${r.text} ${st.settle}（只影響之後的新支出，舊帳不變）`) };
     }
 
-    case "ledger": {
-      const rep = report(st);
-      const people = st.members.filter((m) => m.status === "in" || rep.rows.get(m.id).paid || rep.rows.get(m.id).owed)
-        .map((m) => ({ name: m.display_name, paid: rep.rows.get(m.id).paid, owe: rep.rows.get(m.id).owed }));
-      const recent = [...st.live.map((e) => ({ seq: e.seq, r: { no: e.seq, item: e.item, amount: e.orig_amount, cur: e.currency, payer: st.nameOf(e.payer_id) } })),
-        ...st.settlements.map((p) => ({ seq: p.seq, r: { no: p.seq, item: "還款", amount: p.amount, cur: st.settle, payer: `${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)}` } }))]
-        .sort((a, b) => b.seq - a.seq).slice(0, 5).map((x) => x.r);
-      const msg = R.ledgerText({ name: ledger.name, settleCur: st.settle, total: rep.total, people, recent });
-      const cats = Object.entries(rep.byCategory).sort((a, b) => b[1] - a[1]);
-      if (cats.length) msg.text += "\n\n分類\n" + cats.map(([c, v]) => `${c}　${R.money(v, st.settle)}（${Math.round((v * 100) / rep.total)}%）`).join("\n");
-      return { replies: msg };
-    }
+    case "ledger": return ledgerView(st);
     case "settle": {
       const rep = report(st);
       const nets = st.members.filter((m) => m.status === "in" || rep.rows.get(m.id).net).map((m) => ({ name: m.display_name, net: rep.rows.get(m.id).net }));

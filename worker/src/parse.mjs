@@ -47,6 +47,13 @@ export function parse(raw, mention) {
     if (last && /^[A-Za-z]{3}$/.test(last) && CURRENCIES[last.toUpperCase()] !== undefined) { cur = last.toUpperCase(); rest = rest.slice(0, -1); }
     return { type: "open", name: rest.join(" "), cur };
   }
+  const bk = /^第(\d+)本$/.exec(tok[1] ?? "");
+  if (head === "看帳" && tok.length === 2 && bk) return { type: "ledger", book: Number(bk[1]) };
+  if (head === "紀錄" && bk && (tok.length === 2 || tok.length === 3)) {
+    const f = { 支出: "expense", 還款: "settlement", 成員: "member" }[tok[2]];
+    if (tok[2] && !f) return null;
+    return { type: "log", book: Number(bk[1]), filter: f ?? null };
+  }
   if (head === "紀錄" && tok.length <= 2) {
     const f = { 支出: "expense", 還款: "settlement", 成員: "member" }[tok[1]];
     if (tok[1] && !f) return null;

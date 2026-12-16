@@ -70,7 +70,7 @@
 - 沒有帳本時的指令集合 `NO_LEDGER_REPLY` 加上 `books`。
 - 測試：開 3 本、刪 1 本，列表仍是第1～第3本且狀態正確；從沒開帳的群組。
 
-### - [ ] T-03 看帳 第N本、紀錄 第N本（R-LED-14、R-LED-15）
+### - [x] T-03 看帳 第N本、紀錄 第N本（R-LED-14、R-LED-15）
 
 - 檔案：`parse.mjs`、`service.mjs`（`showLog` 和看帳的產生函式改成可以指定帳本）、`replies.mjs`。
 - 解析：
