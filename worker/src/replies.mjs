@@ -28,6 +28,10 @@ export function confirmTemplate(msg, yesData, noData = "act=noop", yesLabel = "�
 export function pickCard(p) {
   const t = (s, o = {}) => ({ type: "text", text: s, wrap: true, size: "sm", color: "#14171C", ...o });
   const a = p.names[0] ?? "小明", b = p.names[1] ?? "小美";
+  // T-07 (R-SPL-03): plain text + one Quick Reply, no Flex. p.shareText is the U-R5 per-person line.
+  return { type: "text", text: [`#${p.no} ${p.item}　要誰分？`, "目前全員均分", p.shareText ?? `每人 ${money(p.share, p.settleCur)}`,
+    "成員：" + p.names.join("、"), "只要部分人分，直接打：", `#${p.no} 不含 ${a}`, `#${p.no} 只有 ${a} ${b}`].join("\n"),
+    quickReply: { items: [{ type: "action", action: { type: "postback", label: "全員均分", data: `act=pickall&no=${p.no}` } }] } };
   return { type: "flex", altText: `#${p.no} ${p.item}：要誰分攤？打 #${p.no} 不含 ${a}`, contents: { type: "bubble", size: "mega",
     body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "16px", contents: [
       t(`#${p.no}　${p.item}`, { weight: "bold", size: "lg" }),

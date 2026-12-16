@@ -289,7 +289,7 @@ for (const c of fixtures.cases) {
   const rec = await sim.chat("小明", "拉麵 1500"); const m0 = rec.msgs[0];
   check("behaviour", "confirm has cancel + 全員均分 buttons", /act=undo&no=1/.test(JSON.stringify(m0)) && /全員均分/.test(JSON.stringify(m0)) && /NT\$1,500/.test(m0.text));
   const pk = await sim.press("小美", "act=pick&no=1"), pj = JSON.stringify(pk.msgs[0]);
-  check("behaviour", "pick card: names + 2 typed examples + only 全員均分 button", pk.msgs[0].type === "flex" && /小明/.test(pj) && /#1 不含/.test(pj) && /#1 只有/.test(pj) && (pj.match(/"type":"button"/g) ?? []).length === 1 && !/act=toggle/.test(pj));
+  check("behaviour", "pick card: names + 2 typed examples + only 全員均分 button", pk.msgs[0].type === "text" && (pk.msgs[0].quickReply?.items ?? []).length === 1 && /小明/.test(pj) && /#1 不含/.test(pj) && /#1 只有/.test(pj) && (pj.match(/"type":"button"/g) ?? []).length === 0 && !/act=toggle/.test(pj));
   await sim.chat("小明", "匯率 JPY 0.21"); const jp = await sim.chat("小明", "拉麵 1250 JPY");
   check("behaviour", "foreign display ¥1,250（約 NT$263）", /¥1,250（約 NT\$263）/.test(textOf(jp)));
   const und = await sim.press("小美", "act=undo&no=2");
