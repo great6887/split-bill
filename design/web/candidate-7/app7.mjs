@@ -36,11 +36,11 @@ S.home = `${top()}
 <div class="demo">示範：誰打開　<span class="on" onclick="who(0)">小明</span><span onclick="who(1)">小美</span><span onclick="who(2)">小美已結清</span></div>
 ${W.map(bal).join("")}
 <div class="duo"><div class="blk y"><small>總花費</small><b class="num">${f(TOT)}</b><small>11 筆・4 人</small></div><div class="blk b"><small>每人的份</small><b class="num">${f(SH)}</b><small>平均分攤</small></div></div>
-<h2 class="h2">每個人的狀況</h2>
-<div class="pane">${NET.map(([n, v]) => `<div class="nb">${av(n,28)}<span class="nm">${n}</span><span class="bar"><span class="l">${v < 0 ? `<i class="neg" style="width:${-v * 100 / mx}%"></i>` : ""}</span><span class="r">${v > 0 ? `<i class="pos" style="width:${v * 100 / mx}%"></i>` : ""}</span></span><b class="num ${v > 0 ? "pos" : v < 0 ? "neg" : ""}">${v > 0 ? "+" : v < 0 ? "−" : ""}${f(Math.abs(v))}</b></div>`).join("")}<p class="cap"><span class="pos">＋ 要收回</span>　<span class="neg">− 要付出</span></p></div>
 <h2 class="h2">花在哪裡</h2>
 <div class="pane"><div class="pie"><div class="donut" role="img" aria-label="分類占比：${pct.map(c => c[0] + " " + c[1] + "%").join("、")}" style="background:conic-gradient(${(() => { let a = 0; return pct.map(c => { const r = `var(--k${CK[c[0]]}) ${a}% ${a + c[1]}%`; a += c[1]; return r }).join(",") })()})"><span><small>總花費</small><b class="num">${f(TOT)}</b></span></div><div class="lgs">
 ${pct.map(c => `<div class="lg"><i class="k${CK[c[0]]}"></i><span>${c[0]}</span><span class="num mt">${f(c[3])}</span><b class="num">${c[1]}%</b></div>`).join("")}</div></div></div>
+<h2 class="h2">每個人的狀況</h2>
+<div class="pane">${NET.map(([n, v]) => `<div class="nb">${av(n,28)}<span class="nm">${n}</span><span class="bar"><span class="l">${v < 0 ? `<i class="neg" style="width:${-v * 100 / mx}%"></i>` : ""}</span><span class="r">${v > 0 ? `<i class="pos" style="width:${v * 100 / mx}%"></i>` : ""}</span></span><b class="num ${v > 0 ? "pos" : v < 0 ? "neg" : ""}">${v > 0 ? "+" : v < 0 ? "−" : ""}${f(Math.abs(v))}</b></div>`).join("")}<p class="cap"><span class="pos">＋ 要收回</span>　<span class="neg">− 要付出</span></p></div>
 <h2 class="h2">最近記的<a onclick="go('list')">全部 11 筆 ${I("chev",16)}</a></h2>
 <div class="pane l">${E.slice(0, 3).map(row).join("")}</div>
 ${note("候選 7 以 Muse 那張圖為標準：白底細框卡片、不用色塊；大數字用細體、NT$ 小字淡色；綠紅只用在金額數字。餘額仍放最上面當主角，裡面只有一個主要按鈕。分類照團隊規定用圓餅圖；因為最小一類只有 4%，依 skill 的無障礙建議，每一類旁邊都直接寫名稱、金額和百分比，不只靠顏色分辨。")}
@@ -270,8 +270,40 @@ html:root .bal.sum .big small{order:0;margin:0 0 0 8px}
 .bar0 select{background:var(--cd);border:1px solid var(--ln)}
 .demo span{background:var(--cd);border:1px solid var(--ln)}
 `;
+const css7b = `
+.pie{flex-wrap:nowrap;gap:16px;align-items:center}
+.donut{width:128px;height:128px}.donut>span{width:98px;height:98px}
+.donut b{font-size:1.125rem}
+.lgs{min-width:0}
+.lg{grid-template-columns:10px auto 1fr 40px;gap:8px;min-height:34px}
+.lg>span:nth-child(2){white-space:nowrap}.lg>span:nth-child(3){text-align:right}
+.bal{padding:20px}.bal .cta{margin-top:12px}
+.duo .blk{padding:12px 20px}
+.bar0{padding-top:8px}
+.demo{margin-bottom:4px}
+.bal{margin-top:8px;margin-bottom:12px;padding:16px 20px}
+.bal .big{font-size:3rem;margin:2px 0}
+.duo .blk{padding:10px 20px}
+.h2{margin-top:16px;margin-bottom:8px}
+.pie{padding:6px 0}
+.donut{width:120px;height:120px}.donut>span{width:92px;height:92px}
+.lg{min-height:32px}
+.pane:has(.pie){padding-top:2px;padding-bottom:2px}
+@media (max-width:359px){
+.demo{flex-wrap:nowrap;gap:6px}.demo span{padding:4px 8px}
+.bal{padding:12px 16px}.bal .big{font-size:2.75rem}.bal .cta{margin-top:8px}
+.duo .blk{padding:8px 16px}
+.h2{margin-top:12px}
+.pie{gap:10px}
+.donut{width:96px;height:96px}.donut>span{width:72px;height:72px}
+.pane:has(.pie){padding-left:12px;padding-right:12px}
+.lg{gap:6px;grid-template-columns:9px auto 1fr 36px;font-size:0.8125rem}
+}
+.lg>i{width:9px;height:9px}
+.h2{margin-top:24px}
+`;
 const NAV = [["總覽（小明・要收）","home&w=0"],["總覽（小美・要付）","home&w=1"],["總覽（小美・已結清）","home&w=2"],["明細","list"],["記一筆","add"],["編輯","edit"],["結算","settle"],["帳本","books"],["更動紀錄","log"]];
-const html = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>分帳 網頁 候選 7（極簡克制版）</title><style>${css}${css7}</style></head><body>
+const html = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>分帳 網頁 候選 7（極簡克制版）</title><style>${css}${css7}${css7b}</style></head><body>
 <div class="bar0"><label>示範畫面</label><select id="nav" onchange="nv(this.value)">${NAV.map(([t, k]) => `<option value="${k}">${t}</option>`).join("")}</select><button class="mode" onclick="tg()">深淺</button></div>
 <main class="wrap">${Object.entries(S).map(([k, v]) => `<div class="v" id="v-${k}"><h1 class="sr">${({home:"總覽",list:"明細",add:"記一筆",edit:"編輯",settle:"結算",books:"帳本",log:"更動紀錄"})[k]}</h1>${v}</div>`).join("")}</main>
 <script>function go(k){document.querySelectorAll('.v').forEach(e=>e.classList.toggle('on',e.id==='v-'+k));document.querySelectorAll('.tb,.dock').forEach(t=>t.style.display=t.closest('.v.on')?'':'none');scrollTo(0,0)}
