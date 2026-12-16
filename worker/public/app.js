@@ -60,6 +60,34 @@ function blockedWrite() {
   return null;
 }
 
+const SVG = (inner, size = 20) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const CAT_ICON = {
+  "住宿": '<path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="12" r="1.7"/>',
+  "交通": '<path d="M4 17h16v-4l-2.2-5H6.2L4 13zM6.5 17v2M17.5 17v2M4 13h16"/>',
+  "餐飲": '<path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2.2 1-3.5 3.5-3.5 7 0 1.5 1 2.5 3.5 2.5"/>',
+  "門票活動": '<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 7v2.5M14 11v2M14 15.5V17"/>',
+  "購物": '<path d="M5.5 8h13l-1 12h-11zM9 8V6.5a3 3 0 0 1 6 0V8"/>',
+  "其他": '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
+};
+const PAY_ICON = '<rect x="3" y="6.5" width="18" height="11" rx="2.5"/><circle cx="12" cy="12" r="2.5"/>';
+const catIcon = (c) => `<span class="icon">${SVG(CAT_ICON[c] ?? CAT_ICON["其他"])}</span>`;
+const LOG_ICON = {
+  add: '<path d="M12 5v14M5 12h14"/>',
+  edit: '<path d="M4 20l4-1 11-11-3-3L5 16zM14 7l3 3"/>',
+  del: '<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>',
+  pay: PAY_ICON,
+  rate: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+  member: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  ledger: '<path d="M6 4h12v16H8a2 2 0 0 1-2-2zM6 16a2 2 0 0 1 2-2h10"/>',
+};
+function logIcon(a) {
+  let k = "ledger";
+  if (a.startsWith("settlement")) k = /delete|cancel/.test(a) ? "del" : a.endsWith("edit") ? "edit" : "pay";
+  else if (a.startsWith("expense")) k = /delete|cancel/.test(a) ? "del" : a.endsWith("edit") ? "edit" : "add";
+  else if (a.startsWith("member")) k = "member";
+  else if (a.startsWith("rate")) k = "rate";
+  return `<span class="icon">${SVG(LOG_ICON[k], 16)}</span>`;
+}
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 function nav() {
   const closedView = L.ledger_status !== "active";
@@ -95,8 +123,8 @@ async function render() {
 
 // ---------- overview ----------
 function entryRow(x, settle) {
-  if (x.kind === "pay") return `<button class="row" data-open="${x.no}"><span class="icon">還</span><span style="flex:1"><b>還款 ${esc(x.from)} → ${esc(x.to)}</b><br><span class="sub">${hm(x.spent_at)}</span></span><span>${money(x.amount, settle)}</span></button>`;
-  return `<button class="row" data-open="${x.no}"><span class="icon">${esc(x.category.slice(0, 1))}</span><span style="flex:1"><b>${esc(x.item)}</b><br><span class="sub">${esc(x.payer)} 付・${hm(x.spent_at)}</span></span><span style="text-align:right">${money(x.converted, settle)}${x.currency !== settle ? `<br><span class="sub">${esc(x.currency)} ${num(x.amount, x.currency)}</span>` : ""}</span></button>`;
+  if (x.kind === "pay") return `<button class="row" data-open="${x.no}"><span class="icon">${SVG(PAY_ICON)}</span><span style="flex:1"><b class="nowrap">還款 ${esc(x.from)} → ${esc(x.to)}</b><br><span class="sub">${hm(x.spent_at)}</span></span><span>${money(x.amount, settle)}</span></button>`;
+  return `<button class="row" data-open="${x.no}">${catIcon(x.category)}<span style="flex:1"><b>${esc(x.item)}</b><br><span class="sub">${esc(x.payer)} 付・${hm(x.spent_at)}</span></span><span style="text-align:right">${money(x.converted, settle)}${x.currency !== settle ? `<br><span class="sub">${esc(x.currency)} ${num(x.amount, x.currency)}</span>` : ""}</span></button>`;
 }
 
 async function overview() {
@@ -117,8 +145,8 @@ async function overview() {
   const maxAbs = Math.max(1, ...L.members.map((m) => Math.abs(m.net)));
   return `<section class="card">${card}</section>
   <section class="card two"><div><div class="sub">總花費</div>${big(L.total, cur)}<div class="sub">${L.count} 筆・${L.people} 人</div></div><div class="mid"></div><div><div class="sub">每人的份</div>${big(L.per_person.length ? Math.round(L.total / Math.max(1, L.in_members.length || L.people)) : 0, cur)}<div class="sub">${esc(L.share_note)}</div></div></section>
-  <h2>花在哪裡</h2><section class="card pie"><div style="width:140px;height:140px;border-radius:50%;background:conic-gradient(${stops});display:flex;align-items:center;justify-content:center"><div style="width:92px;height:92px;border-radius:50%;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center"><span class="sub">總花費</span><span>${num(L.total, cur)}</span></div></div>
-  <div class="legend">${cats.map((c, i) => `<div class="row" style="padding:6px 0"><span><i class="dot" style="background:${PIE[i % PIE.length]}"></i>${esc(c.category)}</span><span>${num(c.amount, cur)} <span class="sub">${c.pct}%</span></span></div>`).join("")}</div></section>
+  <h2>花在哪裡</h2><section class="card pie"><div class="donut" style="background:conic-gradient(${stops})"><div class="hole"><span class="sub">總花費</span><span>${num(L.total, cur)}</span></div></div>
+  <div class="legend">${cats.map((c, i) => `<div class="lg"><i class="dot" style="background:${PIE[i % PIE.length]}"></i><span class="lgn">${esc(c.category)}</span><span class="lga">${num(c.amount, cur)}</span><span class="sub lgp">${c.pct}%</span></div>`).join("")}</div></section>
   <h2>每個人的狀況</h2><section class="card people">${L.members.map((m) => { const w = Math.abs(m.net) * 100 / maxAbs; return `<div class="p"><span class="avatar">${esc(m.name.slice(0, 1))}</span><span>${esc(m.name)}</span><span class="track"><span class="l">${m.net < 0 ? `<i style="width:${w}%;background:var(--neg)"></i>` : ""}</span><span class="r">${m.net > 0 ? `<i style="width:${w}%;background:var(--pos)"></i>` : ""}</span></span><span class="${m.net > 0 ? "pos" : m.net < 0 ? "neg" : ""}">${m.net ? money(m.net, cur).replace(/^/, m.net > 0 ? "+" : "") : "已結清"}</span></div>`; }).join("")}<div class="sub">＋ 要收回　− 要付出</div></section>
   <h2 style="display:flex;justify-content:space-between">最近記的 <button class="ghost" data-go="entries">全部 ${L.entry_count} 筆</button></h2><section class="card">${L.recent.map((x) => entryRow(x, cur)).join("")}</section>`;
 }
@@ -157,6 +185,41 @@ function splitLabel(d) {
   const extra = order.slice(0, rem).map((m) => m.name);
   return `${n} 人平分・每人 ${money(base, cur)}（${esc(extra.join("、"))} ${money(base + 1, cur)}）`;
 }
+
+// ---------- date picker (candidate 7 states.html ?p=date) ----------
+const twParts = (iso) => { const d = new Date(Date.parse(iso) + 8 * 3600e3); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), hh: String(d.getUTCHours()).padStart(2, "0"), mm: String(d.getUTCMinutes()).padStart(2, "0") }; };
+const twIso = (y, m, d, hh, mm) => new Date(`${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}T${hh}:${mm}:00+08:00`).toISOString();
+function dateLabel(iso) {
+  const p = twParts(iso), t = twParts(new Date().toISOString());
+  const day = p.y === t.y && p.m === t.m && p.d === t.d ? "今天" : `${p.m}/${p.d}`;
+  return `${day} ${p.hh}:${p.mm}`;
+}
+function dateRow(d, ro) {
+  const future = Date.parse(d.spent_at) > Date.now() + 60000;
+  return `<button class="row daterow" data-act="dateOpen" ${ro ? "disabled" : ""}><span class="dleft">${SVG('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>')}<span class="dtext"><b>日期</b><small class="sub">${dateLabel(d.spent_at)}</small></span></span>${SVG('<path d="M9 6l6 6-6 6"/>')}</button><div class="err" id="dateErr">${future ? "日期不能是未來" : ""}</div>`;
+}
+function readTime(p) { const h = $("dateHour"), m = $("dateMin"); if (h) p.hh = h.value; if (m) p.mm = m.value; }
+function dateSheet() {
+  const p = state.datePick;
+  const today = twParts(new Date().toISOString());
+  const first = new Date(Date.UTC(p.y, p.m - 1, 1)).getUTCDay();
+  const days = new Date(Date.UTC(p.y, p.m, 0)).getUTCDate();
+  const nextDisabled = p.y > today.y || (p.y === today.y && p.m >= today.m);
+  let cells = "<span></span>".repeat(first);
+  for (let d = 1; d <= days; d++) {
+    const fut = p.y > today.y || (p.y === today.y && (p.m > today.m || (p.m === today.m && d > today.d)));
+    const on = d === p.d, td = p.y === today.y && p.m === today.m && d === today.d;
+    cells += `<button class="dy ${on ? "on" : ""} ${td ? "td" : ""}" data-day="${d}" aria-pressed="${on}" ${fut ? 'aria-disabled="true" disabled' : ""}>${d}</button>`;
+  }
+  const future = Date.parse(twIso(p.y, p.m, p.d, p.hh, p.mm)) > Date.now() + 60000;
+  $("dlg").innerHTML = `<div class="scrim" data-act="dateCancel"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="選擇日期">
+    <div class="sh"><button class="txt" data-act="dateCancel">取消</button><b>日期</b><button class="txt ok" data-act="dateDone">完成</button></div>
+    <div class="cm"><button class="ic" data-act="datePrev" aria-label="上個月">‹</button><b>${p.y} 年 ${p.m} 月</b><button class="ic" data-act="dateNext" aria-label="下個月" ${nextDisabled ? 'aria-disabled="true" disabled' : ""}>›</button></div>
+    <div class="cal"><span class="wd">日</span><span class="wd">一</span><span class="wd">二</span><span class="wd">三</span><span class="wd">四</span><span class="wd">五</span><span class="wd">六</span>${cells}</div>
+    <div class="tm"><span>時間</span><span class="tv"><select id="dateHour" aria-label="時">${Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0")).map((h) => `<option ${h === p.hh ? "selected" : ""}>${h}</option>`).join("")}</select><span>:</span><select id="dateMin" aria-label="分">${Array.from({ length: 60 }, (_, m) => String(m).padStart(2, "0")).map((m) => `<option ${m === p.mm ? "selected" : ""}>${m}</option>`).join("")}</select></span></div>
+    <p class="hint ${future ? "err" : ""}" id="dateSheetErr" ${future ? 'role="alert"' : ""}>${future ? "日期不能是未來" : "可以選今天或過去的日期來補記"}</p></div>`;
+}
+
 function localInput(iso) { return new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(0, 16); }
 function form(e) {
   const d = state.form ?? (state.form = e ? { ...e, amount: num(e.amount, e.currency).replace(/,/g, "") } : { amount: "", currency: L.ledger.settle, item: "", category: null, payer_id: L.me.id, participants: L.in_members.map((m) => m.id), spent_at: new Date().toISOString() });
@@ -168,7 +231,7 @@ function form(e) {
   if (isPay) return `<section class="card"><div class="sub">還款 ${esc(e.from)} → ${esc(e.to)}</div><input class="amt" id="amount" inputmode="decimal" value="${esc(d.amount)}" ${ro ? "disabled" : ""}><div class="sub" style="text-align:center">${esc(cur)}</div></section>
     <section class="card"><div class="row"><span>付款人</span><select class="field" id="payFrom" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === e.from_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
     <div class="row"><span>收款人</span><select class="field" id="payTo" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === e.to_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
-    <label class="row">日期<input type="datetime-local" id="when" value="${localInput(d.spent_at)}" ${ro ? "disabled" : ""}></label><div class="err" id="dateErr"></div></section>
+    ${dateRow(d, ro)}</section>
     ${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
     ${ro ? "" : `<div style="height:80px"></div><div class="savebar"><button class="primary" data-act="save">儲存修改</button></div>`}`;
   return `${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
@@ -176,12 +239,12 @@ function form(e) {
   ${edit && d.currency !== cur ? `<div class="sub">約 ${money(e.converted, cur)}・匯率 ${esc(e.rate)}</div>` : ""}</section>
   ${edit ? "" : `<input class="field" id="quick" placeholder="也可以直接打：拉麵 4500 日圓 小明付" ${ro ? "disabled" : ""}><div class="err" id="quickErr"></div>`}
   <input class="field" id="item" placeholder="內容" value="${esc(d.item)}" style="margin-top:8px" ${ro ? "disabled" : ""}>
-  <h2>分類</h2><div class="cats">${CATS.map((c) => `<button data-category="${c}" class="${d.category === c ? "on" : ""}" ${ro ? "disabled" : ""}>${c}</button>`).join("")}</div>
+  <h2>分類</h2><div class="cats">${CATS.map((c) => `<button data-category="${c}" class="${d.category === c ? "on" : ""}" ${ro ? "disabled" : ""}>${SVG(CAT_ICON[c], 24)}<small>${c}</small></button>`).join("")}</div>
   <section class="card"><div class="row"><span>誰付的</span><select class="field" id="payer" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === d.payer_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
   <button class="row" data-act="split" ${ro ? "disabled" : ""}><span>怎麼分</span><span>${splitLabel(d)}</span></button>
-  <label class="row"><span>日期</span><input type="datetime-local" id="when" value="${localInput(d.spent_at)}" ${ro ? "disabled" : ""}></label><div class="err" id="dateErr"></div></section>
+  ${dateRow(d, ro)}</section>
   ${edit ? `<p class="sub">${esc(e.recorder)} ${md(e.created_at)} ${hm(e.created_at)} 記・來自 ${e.source === "web" ? "網頁" : "LINE 聊天室"}・<button class="ghost" data-go="log">看更動紀錄</button></p>` : ""}
-  ${ro ? "" : `<div style="height:80px"></div><div class="savebar"><button class="primary" data-act="save" ${d.amount ? "" : "disabled"}>${edit ? "儲存修改" : "儲存"}</button></div>`}`;
+  ${ro ? "" : `<div style="height:80px"></div><div class="savebar"><button class="primary" data-act="save" ${d.amount && !(Date.parse(d.spent_at) > Date.now() + 60000) ? "" : "disabled"}>${edit ? "儲存修改" : "儲存"}</button></div>`}`;
 }
 
 function collect() {
@@ -189,8 +252,6 @@ function collect() {
   const a = $("amount"); if (a) d.amount = a.value.trim();
   const it = $("item"); if (it) d.item = it.value;
   const p = $("payer"); if (p) d.payer_id = Number(p.value);
-  const w = $("when");
-  if (w && w.value) d.spent_at = new Date(w.value + ":00+08:00").toISOString();
   return d;
 }
 
@@ -290,7 +351,7 @@ async function log() {
   const kinds = [["", "全部"], ["expense", "支出"], ["settlement", "還款"], ["member", "成員"], ["rate", "匯率"], ["ledger", "帳本"]];
   const groups = [];
   for (const x of r.log) { const day = new Date(Date.parse(x.time) + 8 * 3600e3).toISOString().slice(0, 10); let g = groups.find((y) => y.day === day); if (!g) groups.push((g = { day, items: [] })); g.items.push(x); }
-  const body = !r.log.length || (r.empty_book && !(f.actor || f.kind)) ? `<div class="center">${f.actor || f.kind ? "找不到符合的項目" : "還沒有更動紀錄"}</div>` : groups.map((g) => `<h2>${dayLabel(g.day)}</h2><section class="card">${g.items.map((x) => `<div class="row"><span class="icon">·</span><span style="flex:1"><b>${esc(x.label)} ${esc(x.target ?? "")}</b>
+  const body = !r.log.length || (r.empty_book && !(f.actor || f.kind)) ? `<div class="center">${f.actor || f.kind ? "找不到符合的項目" : "還沒有更動紀錄"}</div>` : groups.map((g) => `<h2>${dayLabel(g.day)}</h2><section class="card">${g.items.map((x) => `<div class="row">${logIcon(x.action)}<span style="flex:1"><b>${esc(x.label)} ${esc(x.target ?? "")}</b>
     <br><span class="sub">${x.before && x.after && !x.after.deleted ? diff(x.before, x.after, cur) : desc(x.after ?? x.before, cur)}</span>
     ${x.after?.deleted && x.before ? `<details><summary class="sub">刪除前的內容</summary><span class="sub">${desc(x.before, cur)}</span></details>` : ""}
     <br><span class="sub">${esc(x.actor)}・${hm(x.time)}</span> <span class="tag">${x.source === "web" ? "網頁" : "LINE 聊天室"}</span></span></div>`).join("")}</section>`).join("");
@@ -302,7 +363,7 @@ function logHtml(rows, cur) {
   const kinds = [["", "全部"], ["expense", "支出"], ["settlement", "還款"], ["member", "成員"], ["rate", "匯率"], ["ledger", "帳本"]];
   const groups = [];
   for (const x of r.log) { const day = new Date(Date.parse(x.time) + 8 * 3600e3).toISOString().slice(0, 10); let g = groups.find((y) => y.day === day); if (!g) groups.push((g = { day, items: [] })); g.items.push(x); }
-  const body = !r.log.length || (r.empty_book && !(f.actor || f.kind)) ? `<div class="center">${f.actor || f.kind ? "找不到符合的項目" : "還沒有更動紀錄"}</div>` : groups.map((g) => `<h2>${dayLabel(g.day)}</h2><section class="card">${g.items.map((x) => `<div class="row"><span class="icon">·</span><span style="flex:1"><b>${esc(x.label)} ${esc(x.target ?? "")}</b>
+  const body = !r.log.length || (r.empty_book && !(f.actor || f.kind)) ? `<div class="center">${f.actor || f.kind ? "找不到符合的項目" : "還沒有更動紀錄"}</div>` : groups.map((g) => `<h2>${dayLabel(g.day)}</h2><section class="card">${g.items.map((x) => `<div class="row">${logIcon(x.action)}<span style="flex:1"><b>${esc(x.label)} ${esc(x.target ?? "")}</b>
     <br><span class="sub">${x.before && x.after && !x.after.deleted ? diff(x.before, x.after, cur) : desc(x.after ?? x.before, cur)}</span>
     ${x.after?.deleted && x.before ? `<details><summary class="sub">刪除前的內容</summary><span class="sub">${desc(x.before, cur)}</span></details>` : ""}
     <br><span class="sub">${esc(x.actor)}・${hm(x.time)}</span> <span class="tag">${x.source === "web" ? "網頁" : "LINE 聊天室"}</span></span></div>`).join("")}</section>`).join("");
@@ -313,6 +374,7 @@ function logHtml(rows, cur) {
 
 // ---------- events ----------
 document.addEventListener("click", async (ev) => {
+  if (ev.target.classList?.contains("scrim") && state.datePick) { state.datePick = null; $("dlg").innerHTML = ""; return; }
   const b = ev.target.closest("button"); if (!b || !L) return;
   const ds = b.dataset;
   try {
@@ -336,6 +398,16 @@ document.addEventListener("click", async (ev) => {
       return;
     }
     if (ds.act === "splitOk") { const ids = [...document.querySelectorAll("[data-part]")].filter((c) => c.checked).map((c) => Number(c.dataset.part)); if (ids.length) state.form.participants = ids; $("dlg").innerHTML = ""; return render(); }
+    if (ds.act === "dateOpen") { collect(); const p = twParts(state.form.spent_at); state.datePick = { ...p }; dateSheet(); return; }
+    if (ds.act === "dateCancel") { state.datePick = null; $("dlg").innerHTML = ""; return; }
+    if (ds.act === "datePrev" || ds.act === "dateNext") { const p = state.datePick; readTime(p); p.m += ds.act === "dateNext" ? 1 : -1; if (p.m > 12) { p.m = 1; p.y++; } if (p.m < 1) { p.m = 12; p.y--; } const days = new Date(Date.UTC(p.y, p.m, 0)).getUTCDate(); if (p.d > days) p.d = days; dateSheet(); return; }
+    if (ds.day) { const p = state.datePick; readTime(p); p.d = Number(ds.day); dateSheet(); return; }
+    if (ds.act === "dateDone") {
+      const p = state.datePick; readTime(p);
+      const iso = twIso(p.y, p.m, p.d, p.hh, p.mm);
+      if (Date.parse(iso) > Date.now() + 60000) { $("dateSheetErr").textContent = "日期不能是未來"; $("dateSheetErr").className = "hint err"; return; }
+      state.form.spent_at = iso; state.datePick = null; $("dlg").innerHTML = ""; return render();
+    }
     if (ds.act === "save") return save();
     if (ds.act === "reload") { state.entry = await api(`/entries/${state.entry.no}`); state.form = null; state.conflict = false; return render(); }
     if (ds.act === "menu") { $("dlg").innerHTML = `<dialog open><button class="row" data-act="askDelete">刪除</button></dialog>`; return; }
@@ -367,10 +439,10 @@ document.addEventListener("click", async (ev) => {
 
 let qt;
 document.addEventListener("input", async (ev) => {
+  if ((ev.target.id === "dateHour" || ev.target.id === "dateMin") && state.datePick) { const p = state.datePick; readTime(p); const future = Date.parse(twIso(p.y, p.m, p.d, p.hh, p.mm)) > Date.now() + 60000; const el = $("dateSheetErr"); el.textContent = future ? "日期不能是未來" : "可以選今天或過去的日期來補記"; el.className = future ? "hint err" : "hint"; return; }
   if (ev.target.id === "q") { state.filter.q = ev.target.value; clearTimeout(qt); qt = setTimeout(async () => { const pos = ev.target.selectionStart; await render(); const q = $("q"); q.focus(); q.setSelectionRange(pos, pos); }, 250); }
   if (ev.target.id === "amount") { const btn = document.querySelector("[data-act=save]"); if (btn) btn.disabled = !ev.target.value.trim();
     const lab = document.querySelector("[data-act=split] span:last-child"); if (lab && state.form) { state.form.amount = ev.target.value.trim(); lab.textContent = splitLabel(state.form); } }
-  if (ev.target.id === "when") { const future = new Date(ev.target.value + ":00+08:00").getTime() > Date.now() + 60000; $("dateErr").textContent = future ? "日期不能是未來" : ""; const btn = document.querySelector("[data-act=save]"); if (btn) btn.disabled = future; }
   if (ev.target.id === "quick") {
     clearTimeout(qt);
     qt = setTimeout(async () => {
@@ -386,6 +458,10 @@ document.addEventListener("input", async (ev) => {
       const keep = ev.target.value; await render(); $("quick").value = keep;
     }, 300);
   }
+});
+
+document.addEventListener("change", (ev) => {
+  if ((ev.target.id === "dateHour" || ev.target.id === "dateMin") && state.datePick) { const p = state.datePick; readTime(p); const future = Date.parse(twIso(p.y, p.m, p.d, p.hh, p.mm)) > Date.now() + 60000; const el = $("dateSheetErr"); el.textContent = future ? "日期不能是未來" : "可以選今天或過去的日期來補記"; el.className = future ? "hint err" : "hint"; }
 });
 
 boot();

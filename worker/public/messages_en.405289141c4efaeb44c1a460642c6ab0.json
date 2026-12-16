@@ -1,0 +1,5 @@
+{
+  "alert.android.extBrowser.autoLoginWorkaround.button.text": "Continue",
+  "alert.android.extBrowser.autoLoginWorkaround.desc": "Tap &quot;Continue&quot; to use this service.",
+  "alert.android.extBrowser.autoLoginWorkaround.title": "Login successful!"
+}

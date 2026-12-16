@@ -26,7 +26,7 @@ export default {
 // Static web files. Source of truth is worker/public/: in production Cloudflare serves it through the
 // static assets binding (wrangler.toml [assets]); tests running in Node read the same files from disk.
 // There is no generated copy, so the served files cannot drift from public/.
-const TYPES = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8" };
+const TYPES = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", json: "application/json; charset=utf-8" };
 async function serveApp(request, env, url) {
   let f = url.pathname === "/app" || url.pathname === "/app/" ? "index.html" : url.pathname.slice(5);
   if (!/^[\w.-]+$/.test(f) || !TYPES[f.split(".").pop()]) return new Response("not found", { status: 404 });
