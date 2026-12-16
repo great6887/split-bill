@@ -429,11 +429,14 @@ const LABEL = { "expense.add": "新增支出", "expense.edit": "修改支出", "
 async function log(db, st, url) {
   const actor = url.searchParams.get("actor"), kind = url.searchParams.get("kind");
   const rows = await db.all("SELECT * FROM audit_log WHERE ledger_id=? ORDER BY id DESC", st.ledger.id);
-  const out = rows.map((r) => ({ id: r.id, time: r.time, actor: r.actor, actor_user_id: r.actor_user_id, action: r.action, label: LABEL[r.action] ?? r.action,
+  const before = Number(url.searchParams.get("before")) || Infinity;
+  const limit = Math.min(100, Number(url.searchParams.get("limit")) || 30);
+  const all = rows.map((r) => ({ id: r.id, time: r.time, actor: r.actor, actor_user_id: r.actor_user_id, action: r.action, label: LABEL[r.action] ?? r.action,
     kind: KIND(r.action), target: r.target, source: r.source ?? "chat",
     before: r.before_json ? JSON.parse(r.before_json) : null, after: r.after_json ? JSON.parse(r.after_json) : null }))
-    .filter((r) => (!actor || r.actor_user_id === actor || String(r.actor) === actor) && (!kind || r.kind === kind));
-  return { log: out, settle: st.settle, members: st.members.map((m) => ({ id: m.id, name: m.display_name, user_id: m.line_user_id })) };
+    .filter((r) => r.id < before && (!actor || r.actor_user_id === actor || String(r.actor) === actor) && (!kind || r.kind === kind));
+  const out = all.slice(0, limit);
+  return { log: out, next_before: all.length > limit ? out[out.length - 1].id : null, settle: st.settle, members: st.members.map((m) => ({ id: m.id, name: m.display_name, user_id: m.line_user_id })) };
 }
 
 // ---------- router ----------

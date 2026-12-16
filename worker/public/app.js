@@ -137,6 +137,26 @@ async function entries() {
 }
 
 // ---------- form ----------
+function splitLabel(d) {
+  const n = d.participants.length;
+  const amt = Number(String(d.amount ?? "").replace(/,/g, ""));
+  if (!n || !(amt > 0)) return `${n} 人平分`;
+  const sd = DEC[L.ledger.settle] ?? 0;
+  let minor;
+  if (d.currency === L.ledger.settle) minor = Math.round(amt * 10 ** sd);
+  else {
+    const r = Number(L.rates[d.currency]); if (!r) return `${n} 人平分`;
+    minor = Math.round(amt * r * 10 ** sd);   // display only; the server converts exactly
+  }
+  const base = Math.floor(minor / n), rem = minor - base * n;
+  const cur = L.ledger.settle;
+  if (!rem) return `${n} 人平分・每人 ${num(base, cur)}`;
+  const payerIn = d.participants.includes(d.payer_id);
+  if (payerIn) return `${n} 人平分・每人 ${money(base, cur)}（${esc(L.members.find((m) => m.id === d.payer_id)?.name ?? "")} ${money(base + rem, cur)}）`;
+  const order = L.in_members.filter((m) => d.participants.includes(m.id));
+  const extra = order.slice(0, rem).map((m) => m.name);
+  return `${n} 人平分・每人 ${money(base, cur)}（${esc(extra.join("、"))} ${money(base + 1, cur)}）`;
+}
 function localInput(iso) { return new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(0, 16); }
 function form(e) {
   const d = state.form ?? (state.form = e ? { ...e, amount: num(e.amount, e.currency).replace(/,/g, "") } : { amount: "", currency: L.ledger.settle, item: "", category: null, payer_id: L.me.id, participants: L.in_members.map((m) => m.id), spent_at: new Date().toISOString() });
@@ -158,7 +178,7 @@ function form(e) {
   <input class="field" id="item" placeholder="內容" value="${esc(d.item)}" style="margin-top:8px" ${ro ? "disabled" : ""}>
   <h2>分類</h2><div class="cats">${CATS.map((c) => `<button data-category="${c}" class="${d.category === c ? "on" : ""}" ${ro ? "disabled" : ""}>${c}</button>`).join("")}</div>
   <section class="card"><div class="row"><span>誰付的</span><select class="field" id="payer" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === d.payer_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
-  <button class="row" data-act="split" ${ro ? "disabled" : ""}><span>怎麼分</span><span>${d.participants.length} 人平分${share}</span></button>
+  <button class="row" data-act="split" ${ro ? "disabled" : ""}><span>怎麼分</span><span>${splitLabel(d)}</span></button>
   <label class="row"><span>日期</span><input type="datetime-local" id="when" value="${localInput(d.spent_at)}" ${ro ? "disabled" : ""}></label><div class="err" id="dateErr"></div></section>
   ${edit ? `<p class="sub">${esc(e.recorder)} ${md(e.created_at)} ${hm(e.created_at)} 記・來自 ${e.source === "web" ? "網頁" : "LINE 聊天室"}・<button class="ghost" data-go="log">看更動紀錄</button></p>` : ""}
   ${ro ? "" : `<div style="height:80px"></div><div class="savebar"><button class="primary" data-act="save" ${d.amount ? "" : "disabled"}>${edit ? "儲存修改" : "儲存"}</button></div>`}`;
@@ -194,6 +214,17 @@ async function save() {
 // ---------- settle ----------
 async function settle() {
   const r = await api("/settle"); state.settle = r;
+  const sk = "settle_seen_" + token;
+  let prev = null; try { prev = JSON.parse(localStorage.getItem(sk) || "null"); } catch {}
+  const sig = r.rows.map((x) => `${x.key}:${x.owed}`).join("|");
+  state.changedRows = new Set();
+  if (prev && prev.sig !== sig) {
+    const oldTo = new Map(prev.rows.map((x) => [x.from, x.to]));
+    for (const x of r.rows) if (oldTo.has(x.from) && oldTo.get(x.from) !== x.to) state.changedRows.add(x.key);
+    for (const x of prev.rows) if (!r.rows.some((y) => y.key === x.key) ) { /* removed row */ }
+    if (!state.updated) state.updated = hm(new Date().toISOString());
+  }
+  if (!prev || prev.sig !== sig) localStorage.setItem(sk, JSON.stringify({ sig, rows: r.rows.map((x) => ({ key: x.key, from: x.from, to: x.to })) }));
   const cur = r.settle;
   if (r.empty) return `<div class="center">還沒有要結算的</div>`;
   const pct = r.total_rows ? Math.round(r.done_rows * 100 / r.total_rows) : 100;
@@ -206,7 +237,7 @@ async function settle() {
   <section class="card"><div>只要 ${r.total_rows} 筆轉帳就能全部結清</div><div class="sub">${r.done_rows} / ${r.total_rows} 完成</div><div class="bar"><i style="width:${pct}%"></i></div></section>
   ${mine.length ? `<h2>你要做的事</h2>` + mine.map((x, i) => `<section class="card"><div class="row" style="border:0"><span class="avatar">${esc((x.role === "payer" ? x.to_name : x.from_name).slice(0, 1))}</span><span style="flex:1">${x.role === "payer" ? `你要轉給${esc(x.to_name)}` : `${esc(x.from_name)} 轉給你`}<br><span class="sub">${rowText(x)}</span></span><span>${money(x.owed, cur)}</span></div>
     ${closed ? "" : `<button class="${i === 0 ? "primary" : "outline"}" style="width:100%" data-repay="${esc(x.key)}" ${L.member_left ? "disabled" : ""}>${x.role === "payer" ? "我已轉帳" : "確認收到"}</button>`}</section>`).join("") : ""}
-  <h2>全部轉帳</h2><section class="card">${r.rows.map((x) => `<div class="row"><span>${esc(x.from_name)} → ${esc(x.to_name)}<br><span class="sub">${x.status === "open" ? "未完成" : rowText(x)}</span></span><button data-copy="${x.owed}" aria-label="複製金額">${money(x.owed || x.paid, cur)}<span class="sub copied"></span></button></div>`).join("") || `<div class="sub">全部結清</div>`}</section>
+  <h2>全部轉帳</h2><section class="card">${r.rows.map((x) => `<div class="row"><span>${esc(x.from_name)} → ${esc(x.to_name)}${state.changedRows?.has(x.key) ? ` <span class="tag">收款人變了</span>` : ""}<br><span class="sub">${x.status === "open" ? "未完成" : rowText(x)}</span></span><button data-copy="${x.owed}" aria-label="複製金額">${money(x.owed || x.paid, cur)}<span class="sub copied"></span></button></div>`).join("") || `<div class="sub">全部結清</div>`}</section>
   <button class="ghost" data-act="remind" style="width:100%" ${fromGroup ? "" : "disabled"}>在群組提醒大家</button>${fromGroup ? "" : `<div class="sub" style="text-align:center">從群組打開網頁才能提醒大家</div>`}`;
 }
 
@@ -255,6 +286,19 @@ function diff(b, a, cur) {
 async function log() {
   const f = state.logf ?? (state.logf = { actor: "", kind: "" });
   const r = await api(`/log?actor=${encodeURIComponent(f.actor)}&kind=${f.kind}`); const cur = r.settle;
+  state.logNext = r.next_before; state.logRows = r.log; state.logMembers = r.members;
+  const kinds = [["", "全部"], ["expense", "支出"], ["settlement", "還款"], ["member", "成員"], ["rate", "匯率"], ["ledger", "帳本"]];
+  const groups = [];
+  for (const x of r.log) { const day = new Date(Date.parse(x.time) + 8 * 3600e3).toISOString().slice(0, 10); let g = groups.find((y) => y.day === day); if (!g) groups.push((g = { day, items: [] })); g.items.push(x); }
+  const body = !r.log.length ? `<div class="center">${f.actor || f.kind ? "找不到符合的項目" : "還沒有更動紀錄"}</div>` : groups.map((g) => `<h2>${dayLabel(g.day)}</h2><section class="card">${g.items.map((x) => `<div class="row"><span class="icon">·</span><span style="flex:1"><b>${esc(x.label)} ${esc(x.target ?? "")}</b>
+    <br><span class="sub">${x.before && x.after && !x.after.deleted ? diff(x.before, x.after, cur) : desc(x.after ?? x.before, cur)}</span>
+    ${x.after?.deleted && x.before ? `<details><summary class="sub">刪除前的內容</summary><span class="sub">${desc(x.before, cur)}</span></details>` : ""}
+    <br><span class="sub">${esc(x.actor)}・${hm(x.time)}</span> <span class="tag">${x.source === "web" ? "網頁" : "LINE 聊天室"}</span></span></div>`).join("")}</section>`).join("");
+  return logHtml(r.log, cur, r) + `<div id="logMore" class="sub" style="text-align:center">${r.next_before ? "往下捲載入更多" : ""}</div>`;
+}
+function logHtml(rows, cur) {
+  const f = state.logf;
+  const r = { log: rows, members: state.logMembers };
   const kinds = [["", "全部"], ["expense", "支出"], ["settlement", "還款"], ["member", "成員"], ["rate", "匯率"], ["ledger", "帳本"]];
   const groups = [];
   for (const x of r.log) { const day = new Date(Date.parse(x.time) + 8 * 3600e3).toISOString().slice(0, 10); let g = groups.find((y) => y.day === day); if (!g) groups.push((g = { day, items: [] })); g.items.push(x); }
@@ -307,7 +351,12 @@ document.addEventListener("click", async (ev) => {
       }
       return;
     }
-    if (ds.copy !== undefined) { await navigator.clipboard?.writeText(String(ds.copy)); const c = b.querySelector(".copied"); c.textContent = " 已複製"; setTimeout(() => { c.textContent = ""; }, 1500); return; }
+    if (ds.copy !== undefined) {
+      const c = b.querySelector(".copied");
+      try { if (!navigator.clipboard) throw new Error("no clipboard"); await navigator.clipboard.writeText(b.firstChild.textContent.trim()); c.textContent = " 已複製"; setTimeout(() => { c.textContent = ""; }, 1500); }
+      catch { const range = document.createRange(); range.selectNodeContents(b.firstChild); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range); }
+      return;
+    }
     if (ds.act === "remind") { await liff.sendMessages([{ type: "text", text: state.settle.reminder }]); return; }
     if (ds.act === "closeMenu") { $("dlg").innerHTML = `<dialog open><button class="row" data-act="askClose">結清這本帳</button></dialog>`; return; }
     if (ds.act === "askClose") { const open = (await api("/settle")).rows.filter((x) => !x.done).length; $("dlg").innerHTML = `<dialog open><div>要結清這本帳嗎？</div><div class="sub">還有 ${open} 筆轉帳沒完成。結清後只能看，不能再改。</div><div class="acts"><button class="outline" data-act="cancel">取消</button><button class="outline" data-act="doClose">結清</button></div></dialog>`; return; }
@@ -319,7 +368,8 @@ document.addEventListener("click", async (ev) => {
 let qt;
 document.addEventListener("input", async (ev) => {
   if (ev.target.id === "q") { state.filter.q = ev.target.value; clearTimeout(qt); qt = setTimeout(async () => { const pos = ev.target.selectionStart; await render(); const q = $("q"); q.focus(); q.setSelectionRange(pos, pos); }, 250); }
-  if (ev.target.id === "amount") { const btn = document.querySelector("[data-act=save]"); if (btn) btn.disabled = !ev.target.value.trim(); }
+  if (ev.target.id === "amount") { const btn = document.querySelector("[data-act=save]"); if (btn) btn.disabled = !ev.target.value.trim();
+    const lab = document.querySelector("[data-act=split] span:last-child"); if (lab && state.form) { state.form.amount = ev.target.value.trim(); lab.textContent = splitLabel(state.form); } }
   if (ev.target.id === "when") { const future = new Date(ev.target.value + ":00+08:00").getTime() > Date.now() + 60000; $("dateErr").textContent = future ? "日期不能是未來" : ""; const btn = document.querySelector("[data-act=save]"); if (btn) btn.disabled = future; }
   if (ev.target.id === "quick") {
     clearTimeout(qt);
@@ -339,3 +389,17 @@ document.addEventListener("input", async (ev) => {
 });
 
 boot();
+
+let loadingMore = false;
+window.addEventListener("scroll", async () => {
+  if (page !== "log" || !state.logNext || loadingMore) return;
+  if (window.innerHeight + window.scrollY < document.body.offsetHeight - 200) return;
+  loadingMore = true;
+  try {
+    const f = state.logf;
+    const r = await api(`/log?actor=${encodeURIComponent(f.actor)}&kind=${f.kind}&before=${state.logNext}`);
+    state.logRows = state.logRows.concat(r.log); state.logNext = r.next_before;
+    const more = $("logMore");
+    $("app").innerHTML = logHtml(state.logRows, r.settle) + `<div id="logMore" class="sub" style="text-align:center">${r.next_before ? "往下捲載入更多" : ""}</div>`;
+  } finally { loadingMore = false; }
+});
