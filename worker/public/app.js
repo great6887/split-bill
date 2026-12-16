@@ -146,7 +146,9 @@ function form(e) {
   const ro = !L.can_write;
   const share = d.participants?.length ? "" : "";
   if (isPay) return `<section class="card"><div class="sub">還款 ${esc(e.from)} → ${esc(e.to)}</div><input class="amt" id="amount" inputmode="decimal" value="${esc(d.amount)}" ${ro ? "disabled" : ""}><div class="sub" style="text-align:center">${esc(cur)}</div></section>
-    <section class="card"><label class="row">日期<input type="datetime-local" id="when" value="${localInput(d.spent_at)}" ${ro ? "disabled" : ""}></label><div class="err" id="dateErr"></div></section>
+    <section class="card"><div class="row"><span>付款人</span><select class="field" id="payFrom" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === e.from_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
+    <div class="row"><span>收款人</span><select class="field" id="payTo" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === e.to_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
+    <label class="row">日期<input type="datetime-local" id="when" value="${localInput(d.spent_at)}" ${ro ? "disabled" : ""}></label><div class="err" id="dateErr"></div></section>
     ${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
     ${ro ? "" : `<div style="height:80px"></div><div class="savebar"><button class="primary" data-act="save">儲存修改</button></div>`}`;
   return `${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
@@ -177,6 +179,7 @@ async function save() {
   const e = state.entry;
   const body = { amount: d.amount, spent_at: d.spent_at };
   if (e?.kind !== "pay") Object.assign(body, { currency: d.currency, item: d.item, category: d.category, payer_id: d.payer_id, participants: d.participants });
+  if (e?.kind === "pay") { body.from_id = Number($("payFrom").value); body.to_id = Number($("payTo").value); }
   try {
     if (e) await api(`/entries/${e.no}`, { method: "PATCH", body: JSON.stringify({ ...body, base_updated_at: e.updated_at }) });
     else await api("/entries", { method: "POST", body: JSON.stringify(body) });

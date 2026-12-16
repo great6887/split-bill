@@ -322,16 +322,26 @@ async function patchEntry(db, st, me, no, body, now) {
 }
 
 async function patchPay(db, st, me, p, body, now) {
-  if (body.base_updated_at && body.base_updated_at !== p.updated_at) bad("這筆剛被別人改過", 409);
+  if (!body.base_updated_at) bad("請重新載入這一筆再修改", 400);
+  if (body.base_updated_at !== p.updated_at) bad("這筆剛被別人改過", 409);
   const n = { ...p };
   if (body.amount != null) n.amount = amountOf(body.amount, st.settle);
   if (overCap(n.amount, st.settle)) bad("金額太大");
   if (body.spent_at != null) n.spent_at = checkDate(body.spent_at, now);
-  if (n.amount === p.amount && n.spent_at === p.spent_at) return { no: p.seq, unchanged: true };
-  await db.batch([
-    db.prep("UPDATE settlements SET amount=?, spent_at=?, updated_at=? WHERE ledger_id=? AND seq=? AND deleted=0", n.amount, n.spent_at, now, st.ledger.id, p.seq),
-    auditStmt(db, st, me, now, "settlement.edit", `#${p.seq}`, snapPay(st, p), { ...snapPay(st, n), spent_at: n.spent_at }),
+  if (body.from_id != null) n.from_id = memberIn(st, body.from_id).id;
+  if (body.to_id != null) n.to_id = memberIn(st, body.to_id).id;
+  if (n.from_id === n.to_id) bad("不能還給自己");
+  if (n.amount === p.amount && n.spent_at === p.spent_at && n.from_id === p.from_id && n.to_id === p.to_id) return { no: p.seq, unchanged: true };
+  // Parties changed: the repayment no longer belongs to the settlement row it came from.
+  const key = n.from_id === p.from_id && n.to_id === p.to_id ? p.transfer_key ?? null : null;
+  const res = await db.batch([
+    db.prep("UPDATE settlements SET amount=?, spent_at=?, from_id=?, to_id=?, transfer_key=?, updated_at=? WHERE ledger_id=? AND seq=? AND deleted=0 AND COALESCE(updated_at, created_at)=?",
+      n.amount, n.spent_at, n.from_id, n.to_id, key, now, st.ledger.id, p.seq, p.updated_at),
+    db.prep(`INSERT INTO audit_log(ledger_id,time,actor,actor_user_id,action,target,before_json,after_json,source)
+             SELECT ?,?,?,?,'settlement.edit',?,?,?,'web' WHERE EXISTS (SELECT 1 FROM settlements WHERE ledger_id=? AND seq=? AND updated_at=?)`,
+      st.ledger.id, now, me.display_name, me.line_user_id ?? null, `#${p.seq}`, JSON.stringify(snapPay(st, p)), JSON.stringify({ ...snapPay(st, n), spent_at: n.spent_at }), st.ledger.id, p.seq, now),
   ]);
+  if (!res[0].meta.changes) bad("這筆剛被別人改過", 409);
   return { no: p.seq };
 }
 
