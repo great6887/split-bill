@@ -14,6 +14,7 @@ const T = R.text;
 const NO_LEDGER_MSG = "這個群組還沒有帳本，打『開帳 名稱』開始";
 // explicit commands (and their variants) that answer when there is no ledger
 const NO_LEDGER_REPLY = new Set(["ledger", "settle", "log", "repay", "edit", "delete", "split", "deleteLedger", "rate", "rates", "close", "rename", "addMember", "removeMember"]);
+const VIEW_ONLY = new Set(["ledger", "settle", "log", "books", "help"]);
 const WRITE_FREE = new Set(["ledger", "settle", "log", "rates", "help", "open"]); // allowed on archived ledgers
 
 // ---------- state ----------
@@ -155,6 +156,12 @@ async function route(ctx) {
     cmd = parse(event.message.text, event.message.mention, names);
   }
   if (!cmd) return null;
+  // T-10 (R-MEM-10): a removed member can still look, but cannot write, and is not added back automatically.
+  if (ctx.me?.status === "left" && !(VIEW_ONLY.has(cmd.type) || (cmd.type === "rates"))) {
+    if (await ctx.seen()) return null;
+    await ctx.commit([]);
+    return { replies: T(`⚠️ ${ctx.me.display_name}已經不在這本帳裡\n要回來，請別人打「加人 ${ctx.me.display_name}」`) };
+  }
   if (await ctx.seen()) return null;                       // duplicate / redelivered event
   if (!ctx.me && !WRITE_FREE.has(cmd.type)) return null;   // cannot attribute the action
   if (ledger.status === "archived" && !WRITE_FREE.has(cmd.type)) return { replies: T("這本帳已封存（唯讀）。打「開帳」可以開新的一本。") };
