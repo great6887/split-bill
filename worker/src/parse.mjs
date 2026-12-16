@@ -31,7 +31,11 @@ function classifyAmount(t) {
 }
 
 // mention: LINE message.mention (spans of @mentions are ignored when deciding "lowercase English = chat")
-export function parse(raw, mention) {
+const CHAT_WORDS = new Set(["lol", "lmao", "ok", "okay", "kk", "haha", "xd", "thx", "thanks", "yes", "no", "hi", "hello", "bye", "+1", "-1", "哈", "哈哈", "哈哈哈", "笑死", "好", "好的", "收到", "讚", "推"]);
+const CATS = new Set(["餐飲", "住宿", "交通", "門票活動", "購物", "其他"]);
+
+// memberNames: display names of this ledger (any status). Needed to tell a payer name from chat after the amount.
+export function parse(raw, mention, memberNames = []) {
   let src = String(raw ?? "");
   for (const m of [...(mention?.mentionees ?? [])].sort((a, b) => b.index - a.index)) src = src.slice(0, m.index) + " " + src.slice(m.index + m.length);
   const t = src.normalize("NFKC").trim().replace(/\s+/g, " ");
@@ -99,28 +103,30 @@ export function parse(raw, mention) {
   // expense: 項目 金額 [幣別] [@某人 | X付] [不含|只有 名字...]
   // Anything that doesn't clearly look like a record is chat -> silent (we'd rather miss a record than reply to chat).
   if (tok.length < 2 || COMMAND_WORDS.has(head) || head.startsWith("#") || head.startsWith("@")) return null;
-  // lowercase English anywhere -> chat, EXCEPT a supported currency code in the currency position (right after the amount)
-  const curPosSupported = /^[A-Za-z]{3}$/.test(tok[2] ?? "") && CURRENCIES[tok[2].toUpperCase()] !== undefined;
-  if (/[a-z]/.test(curPosSupported ? [tok[0], tok[1], ...tok.slice(3)].join(" ") : t)) return null;
   if (STOP_PREFIX.test(head) || STOP_SUFFIX.test(head)) return null;
   const kind = classifyAmount(tok[1]);
   if (kind === "ignore") return null;
   if (kind === "zero") return bad("金額要大於 0");
   if (kind === "huge") return bad("金額太大");
   if (/^-/.test(tok[1])) return bad("金額要大於 0");
-  const cmd = { type: "expense", item: head, amount: tok[1], cur: null, curBad: null, payer: null, payerMention: null, mode: null, names: [], badNames: [] };
+  if (CHAT_WORDS.has(head.toLowerCase())) return null;
+  const member = (x) => memberNames.find((n) => n.toLowerCase() === x.replace(/^@/, "").toLowerCase());
+  const cmd = { type: "expense", item: head, amount: tok[1], cur: null, curBad: null, payer: null, payerMention: null, mode: null, names: [], badNames: [], category: null };
   for (let i = 2; i < tok.length; i++) {
     let x = tok[i];
     if (x === "不含" || x === "只有") {
       cmd.mode = x === "不含" ? "exclude" : "only";
-      cmd.names = tok.slice(i + 1).map((n) => n.replace(/^@/, ""));
+      cmd.names = tok.slice(i + 1).map((n) => member(n) ?? n.replace(/^@/, ""));
       // no names / wrong names: reported by the service (which knows the members)
       break;
     }
-    if (/^[A-Za-z]{3}$/.test(x) && !cmd.cur && !cmd.curBad && (x === x.toUpperCase() || CURRENCIES[x.toUpperCase()] !== undefined)) {
-      x = x.toUpperCase(); if (CURRENCIES[x] !== undefined) cmd.cur = x; else cmd.curBad = x; }
-    else if (x.startsWith("@") && x.length >= 2 && !cmd.payer) { cmd.payer = x.slice(1); cmd.payerMention = x; }
-    else if (x.length >= 2 && x.endsWith("付") && !cmd.payer) cmd.payer = x.slice(0, -1);
+    // order: supported currency, unsupported UPPERCASE code (unless it is a member name), @name, X付, member name, category
+    if (/^[A-Za-z]{3}$/.test(x) && !cmd.cur && !cmd.curBad && CURRENCIES[x.toUpperCase()] !== undefined) cmd.cur = x.toUpperCase();
+    else if (/^[A-Z]{3}$/.test(x) && !cmd.cur && !cmd.curBad && !member(x)) cmd.curBad = x;
+    else if (x.startsWith("@") && x.length >= 2 && !cmd.payer) { cmd.payer = member(x) ?? x.slice(1); cmd.payerMention = x; }
+    else if (x.length >= 2 && x.endsWith("付") && !cmd.payer) cmd.payer = member(x.slice(0, -1)) ?? x.slice(0, -1);
+    else if (!cmd.payer && member(x)) cmd.payer = member(x);
+    else if (!cmd.category && CATS.has(x)) cmd.category = x;
     else return null; // not an expense, just chat ("等 5 分鐘")
   }
   return cmd;

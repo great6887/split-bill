@@ -220,14 +220,14 @@ for (const c of fixtures.cases) {
   const sim = new Sim(); await sim.chat("小明", "開帳 錯誤"); await sim.chat("小美", "大家好"); await sim.chat("小美", "拉麵 100");
   await sim.chat("小美", "刪 #1"); await sim.press("小美", "act=delyes&no=1");
   { const b = counts(sim), r = await sim.chat("小美", "#1 不含 小明"); check("errors", "deleted #1 不含 -> not found", /#1/.test(textOf(r)) && eq(b, counts(sim)), textOf(r)); }
-  const silent = ["拉麵 abc", "ok 5", "晚餐 3000 ok付"];
+  const silent = ["拉麵 abc", "ok 5"];   // 「晚餐 3000 ok付」: T-05 reads X付 as a payer, so an unknown name now gets 「找不到」
   for (const t of silent) { const b = counts(sim), r = await sim.chat("小美", t); check("errors", `silent: ${t}`, r.msgs.length === 0 && eq(b, counts(sim)), textOf(r)); }
   const cases = [["拉麵 1500 XYZ", /不支援的幣別/], ["拉麵 -5", /大於 0/], ["拉麵 0", /大於 0/], ["拉麵 12.5", /沒有小數/],
     ["拉麵 1500 JPY", /還沒設定 JPY 匯率/], ["刪 #999", /找不到 #999/], ["改 #999 金額 10", /找不到 #999/], ["還款 自己 100", /不能還給自己/],
     ["還款 小美 100", /不能還給自己/], ["還款 不存在的人 100", /小明、小美/], ["還款 小明 0", /大於 0/], ["拉麵 100 不含 路人", /找不到「路人」/],
     ["#1 只有 路人", /找不到「路人」/], ["拉麵 100 路人付", /找不到「路人」/], ["#1 不含 小明 小美", /不能是空的/], ["匯率 XYZ 1", /不支援/], ["改名 小明", /已經有人用/],
     ["拉麵 1500 JPN", /不支援的幣別/], ["啤酒 600 不含 小名", /找不到「小名」。目前成員：/], ["#1 只有 小名", /找不到「小名」/],
-    ["#1 只有 小明 小名", /找不到「小名」/], ["啤酒 600 不含 小明 小美", /分攤的人不能是空的/], ["#1 只有", /格式/], ["#999 不含 小明", /找不到 #999/]];
+    ["#1 只有 小明 小名", /找不到「小名」/], ["啤酒 600 不含 小明 小美", /分攤的人不能是空的/], ["#1 只有", /格式/], ["#999 不含 小明", /找不到 #999/], ["晚餐 3000 ok付", /找不到「ok」/]];
   for (const [t, re] of cases) {
     const b = counts(sim), r = await sim.chat("小美", t);
     check("errors", t, re.test(textOf(r)) && eq(b, counts(sim)), textOf(r));

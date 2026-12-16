@@ -108,7 +108,8 @@ async function route(ctx) {
   const groupKey = src.groupId ?? src.roomId;
 
   let cmd = null;
-  if (event.type === "message" && event.message?.type === "text") { cmd = parse(event.message.text, event.message.mention); ctx.mention = event.message.mention; }
+  const isText = event.type === "message" && event.message?.type === "text";
+  if (isText) { cmd = parse(event.message.text, event.message.mention); ctx.mention = event.message.mention; }
   else if (event.type === "postback") cmd = parsePostback(event.postback?.data);
   else return null;
 
@@ -147,6 +148,11 @@ async function route(ctx) {
   if (src.userId) {
     ctx.me = await db.first("SELECT * FROM members WHERE ledger_id=? AND line_user_id=?", ledger.id, src.userId);
     if (!ctx.me && ledger.status === "active") ctx.me = await quietJoin(ctx, ledger);
+  }
+  // T-05: parse again with this ledger's member names, so a name after the amount is read as the payer.
+  if (isText) {
+    const names = (await db.all("SELECT display_name FROM members WHERE ledger_id=?", ledger.id)).map((r) => r.display_name);
+    cmd = parse(event.message.text, event.message.mention, names);
   }
   if (!cmd) return null;
   if (await ctx.seen()) return null;                       // duplicate / redelivered event
