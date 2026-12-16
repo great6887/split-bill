@@ -570,7 +570,7 @@ async function postback(ctx, st, cmd) {
   }
 }
 
-const LABEL = { "expense.add": "新增支出", "expense.edit": "修改支出", "expense.delete": "刪除支出", "expense.cancel": "取消支出", "settlement.add": "還款", "settlement.edit": "修改還款", "settlement.delete": "刪除還款", "settlement.cancel": "取消還款", "ledger.delete": "刪除帳本",
+const LABEL = { "expense.add": "新增支出", "expense.edit": "修改", "expense.delete": "刪除支出", "expense.cancel": "取消支出", "settlement.add": "還款", "settlement.edit": "修改還款", "settlement.delete": "刪除還款", "settlement.cancel": "取消還款", "ledger.delete": "刪除帳本",
   "member.add": "成員加入", "member.rename": "改名", "member.remove": "移除成員", "rate.update": "更新匯率", "ledger.create": "開帳", "ledger.archive": "封存" };
 function describe(r, st) {
   const b = r.before_json ? JSON.parse(r.before_json) : null, a = r.after_json ? JSON.parse(r.after_json) : null;
