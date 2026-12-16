@@ -70,7 +70,7 @@ export function expenseText(e, shareText, icon = "✅") {
   const amt = foreign ? `${money(e.amount, e.cur)}（約 ${money(e.twd, e.settleCur)}）` : money(e.twd, e.settleCur);
   const n = e.splitNames.length;
   const lines = [`${icon} #${e.no} ${e.item}`, amt, `${e.payer}付・${e.splitAll ? `全員 ${n} 人分` : `${n} 人分`}`];
-  if (!e.splitAll) lines.push(`分攤：${e.splitNames.join("、")}`);
+  if (!e.splitAll) lines.push(wrapList("分攤：", e.splitNames));
   lines.push(shareText, `分類：${e.category}`);
   return { type: "text", text: lines.join("\n"),
     quickReply: { items: [["全員均分", `act=pickall&no=${e.no}`], ["選人分攤", `act=pick&no=${e.no}`], ["記錯了，取消", `act=undo&no=${e.no}`]]

@@ -508,7 +508,7 @@ async function editExpense(ctx, st, no, changes, participants) {
   if (participants) {
     // U-16: split result
     const k = n.participants.length;
-    return { replies: T([`✏️ #${no} ${shortItem(n.item)} 改成 ${k} 人分`, `分攤：${n.participants.map(st.nameOf).join("、")}`, shareLine(st, n)].join("\n")) };
+    return { replies: T([`✏️ #${no} ${shortItem(n.item)} 改成 ${k} 人分`, wrapList("分攤：", n.participants.map(st.nameOf)), shareLine(st, n)].join("\n")) };
   }
   // U-25: edit result lists what changed
   const lines = [`✏️ #${no} ${shortItem(n.item)} 已修改`];
@@ -529,7 +529,7 @@ async function editRepay(ctx, st, p, changes) {
   if (overCap(a.minor, st.settle)) fail(tooBig(st));
   if (a.minor === p.amount) return { replies: T(`#${p.seq} 沒有變動`) };
   await ctx.commit(core.payUpdateStmts(ctx.db, st, ctx.who(), p, { amount: a.minor }));
-  return { replies: T(`✏️ #${p.seq} 還款 ${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)} ${R.money(p.amount, st.settle)} → ${R.money(a.minor, st.settle)}`) };
+  return { replies: T(`✏️ #${p.seq} 還款 已修改\n${st.nameOf(p.from_id)} → ${st.nameOf(p.to_id)}\n${R.money(p.amount, st.settle)} → ${R.money(a.minor, st.settle)}`) };
 }
 
 async function softDelete(ctx, st, no, action) {
@@ -538,11 +538,11 @@ async function softDelete(ctx, st, no, action) {
   if (f.kind === "pay") {
     const p = f.row;
     await ctx.commit(core.payDeleteStmts(ctx.db, st, ctx.who(), p, action));
-    return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} 還款\n${st.nameOf(p.from_id)} → ${st.nameOf(p.to_id)} ${R.money(p.amount, st.settle)}・可在「紀錄」查到`) };
+    return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} 還款\n${st.nameOf(p.from_id)} → ${st.nameOf(p.to_id)} ${R.money(p.amount, st.settle)}\n可在「紀錄」查到`) };
   }
   const e = f.row;
   await ctx.commit(core.expenseDeleteStmts(ctx.db, st, ctx.who(), e, action));   // full snapshot kept in 'before'
-  return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} ${shortItem(e.item)}\n${R.money(e.orig_amount, e.currency)}・可在「紀錄」查到`) };
+  return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} ${shortItem(e.item)}\n${R.money(e.orig_amount, e.currency)}\n可在「紀錄」查到`) };
 }
 
 async function postback(ctx, st, cmd) {
@@ -592,12 +592,19 @@ function describe(r, st) {
     default: return r.target ?? "";
   }
 }
+// T-13 (U-R2): a log action line wider than 16 puts its detail on a second indented line.
+function logAction(label, detail) {
+  const one = `　${label}${detail ? " " + detail : ""}`;
+  if (!detail || width(one) <= 16) return one;
+  if (detail.includes("、")) return `　${label}\n` + wrapList("　　", detail.split("、")).split("\n").map((l, i) => i && !l.startsWith("　　") ? "　" + l : l).join("\n");
+  return `　${label}\n　　${detail}`;
+}
 async function showLog(ctx, st, filter) {
   const rows = filter
     ? await ctx.db.all(`SELECT * FROM audit_log WHERE ledger_id=? AND (action LIKE ? OR (? = 'expense' AND action = 'ledger.delete')) ORDER BY id DESC LIMIT 10`, st.ledger.id, filter + ".%", filter)
     : await ctx.db.all(`SELECT * FROM audit_log WHERE ledger_id=? ORDER BY id DESC LIMIT 10`, st.ledger.id);
   if (!rows.length) return { replies: T("還沒有紀錄") };
-  return { replies: T("🧾 最近操作\n" + rows.map((r) => `${R.taipeiTime(r.time)} ${r.actor}\n　${LABEL[r.action] ?? r.action} ${describe(r, st)}`).join("\n")) };
+  return { replies: T("🧾 最近操作\n" + rows.map((r) => `${R.taipeiTime(r.time)} ${r.actor}\n${logAction(LABEL[r.action] ?? r.action, describe(r, st))}`).join("\n")) };
 }
 
 // ---------- read-only view used by tests / tooling ----------
