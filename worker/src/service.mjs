@@ -6,6 +6,7 @@ import { HttpLineClient } from "./line.mjs";
 import * as R from "./replies.mjs";
 import { ensureToken } from "./web.mjs";
 import * as core from "./core.mjs";
+import { shortItem, shortName, wrapList, width } from "./width.mjs";
 
 class UserError extends Error {}
 class DupEvent extends Error {}
@@ -39,7 +40,7 @@ async function loadState(db, ledger) {
 }
 const report = (st) => computeReport({ members: st.members, expenses: st.live, settlements: st.settlements });
 const findMember = (st, name) => st.members.find((m) => m.display_name === name);
-const unknownName = (st, n) => `找不到「${n}」。目前成員：${st.inMembers.map((m) => m.display_name).join("、")}`;
+const unknownName = (st, n) => { const names = st.inMembers.map((m) => m.display_name); const one = `找不到「${n}」。目前成員：${names.join("、")}`; return width(one) <= 16 ? one : `找不到「${n}」。\n` + wrapList("目前成員：", names); };
 const memberOrFail = (st, n) => findMember(st, n) ?? fail(unknownName(st, n));
 const snapPay = (st, p) => ({ no: p.seq, kind: "還款", from: st.nameOf(p.from_id), to: st.nameOf(p.to_id), amount: p.amount });
 // live expense or repayment with this #N (shared numbering)
@@ -231,15 +232,15 @@ async function showBook(ctx, groupKey, cmd) {
 async function ledgerView(st) {
       const rep = report(st);
       const people = st.members.filter((m) => m.status === "in" || rep.rows.get(m.id).paid || rep.rows.get(m.id).owed)
-        .map((m) => ({ name: m.display_name, paid: rep.rows.get(m.id).paid, owe: rep.rows.get(m.id).owed }));
-      const recent = [...st.live.map((e) => ({ seq: e.seq, r: { no: e.seq, item: e.item, amount: e.orig_amount, cur: e.currency, payer: st.nameOf(e.payer_id) } })),
+        .map((m) => ({ name: shortName(m.display_name), paid: rep.rows.get(m.id).paid, owe: rep.rows.get(m.id).owed }));
+      const recent = [...st.live.map((e) => ({ seq: e.seq, r: { no: e.seq, item: shortItem(e.item), amount: e.orig_amount, cur: e.currency, payer: st.nameOf(e.payer_id) } })),
         ...st.settlements.map((p) => ({ seq: p.seq, r: { no: p.seq, item: "還款", amount: p.amount, cur: st.settle, payer: `${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)}` } }))]
         .sort((a, b) => b.seq - a.seq).slice(0, 5).map((x) => x.r);
       const msg = R.ledgerText({ name: st.ledger.name, settleCur: st.settle, total: rep.total, people, recent });
       if (people.length > 12) {
         // T-09 (R-SET-10): more than 12 listed members -> net only, one line each. Categories and recent 5 stay.
         const net = st.members.filter((m) => m.status === "in" || rep.rows.get(m.id).paid || rep.rows.get(m.id).owed)
-          .map((m) => { const n = rep.rows.get(m.id).net; return `${m.display_name}　${n > 0 ? "+" : n < 0 ? "−" : ""}${R.money(Math.abs(n), st.settle).replace(/^[^\d−]*/, "")}`; });
+          .map((m) => { const n = rep.rows.get(m.id).net; return `${shortName(m.display_name)}　${n > 0 ? "+" : n < 0 ? "−" : ""}${R.money(Math.abs(n), st.settle).replace(/^[^\d−]*/, "")}`; });
         const lines = msg.text.split("\n");
         const cut = lines.indexOf("最近 5 筆");
         const tail = cut > 0 ? lines.slice(cut - 1) : [];
@@ -257,7 +258,7 @@ async function listBooks(ctx, groupKey) {
   const books = await groupBooks(ctx, groupKey);
   if (!books.length) return { replies: T("這個群組還沒有帳本，打「開帳 名稱」開始") };
   const lines = [`📚 帳本列表（${books.length} 本）`];
-  books.forEach((b, i) => lines.push(`第${i + 1}本 ${b.name}`, `　${STATUS_TEXT[b.status]}・${taipeiDate(b.created_at)} 開帳`));
+  books.forEach((b, i) => lines.push(`第${i + 1}本 ${shortItem(b.name)}`, `　${STATUS_TEXT[b.status]}・${taipeiDate(b.created_at)} 開帳`));
   lines.push("看某一本：看帳 第2本");
   return { replies: T(lines.join("\n")) };
 }
@@ -308,7 +309,7 @@ async function run(ctx, ledger, cmd) {
 
     case "delete": {
       const f = findNo(st, cmd.no) ?? fail(missing(cmd.no));
-      const what = f.kind === "expense" ? `${f.row.item} ${R.money(f.row.orig_amount, f.row.currency)}`
+      const what = f.kind === "expense" ? `${shortItem(f.row.item)} ${R.money(f.row.orig_amount, f.row.currency)}`
         : `還款 ${st.nameOf(f.row.from_id)}→${st.nameOf(f.row.to_id)} ${R.money(f.row.amount, st.settle)}`;
       return { replies: R.confirmTemplate(`確定要刪除 #${cmd.no} ${what}？`, `act=delyes&no=${cmd.no}`) };
     }
@@ -433,7 +434,7 @@ function resolveParticipants(st, mode, names) {
 function confirmMsg(st, e, icon) {
   const k = e.participants.length, share = Math.floor(e.converted_amount / k);
   const all = st.inMembers.every((m) => e.participants.includes(m.id)) && k === st.inMembers.length;
-  const msg = R.expenseConfirmText({ no: e.seq, item: e.item, amount: e.orig_amount, cur: e.currency, twd: e.converted_amount, settleCur: st.settle,
+  const msg = R.expenseConfirmText({ no: e.seq, item: shortItem(e.item), amount: e.orig_amount, cur: e.currency, twd: e.converted_amount, settleCur: st.settle,
     payer: st.nameOf(e.payer_id), splitNames: e.participants.map(st.nameOf), splitAll: all, share, category: e.category });
   if (icon) msg.text = msg.text.replace("✅", icon);
   return msg;
@@ -512,7 +513,7 @@ async function softDelete(ctx, st, no, action) {
   }
   const e = f.row;
   await ctx.commit(core.expenseDeleteStmts(ctx.db, st, ctx.who(), e, action));   // full snapshot kept in 'before'
-  return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} ${e.item} ${R.money(e.orig_amount, e.currency)}`) };
+  return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} ${shortItem(e.item)} ${R.money(e.orig_amount, e.currency)}`) };
 }
 
 async function postback(ctx, st, cmd) {
@@ -525,7 +526,7 @@ async function postback(ctx, st, cmd) {
     }
     case "pick": {
       const e = st.live.find((x) => x.seq === cmd.no) ?? fail(missing(cmd.no));
-      return { replies: R.pickCard({ no: e.seq, item: e.item, names: st.inMembers.map((m) => m.display_name), share: Math.floor(e.converted_amount / e.participants.length), settleCur: st.settle }) };
+      return { replies: R.pickCard({ no: e.seq, item: shortItem(e.item), names: st.inMembers.map((m) => m.display_name), share: Math.floor(e.converted_amount / e.participants.length), settleCur: st.settle }) };
     }
     case "ledgerdelyes": {
       await ctx.commit([ctx.db.prep("UPDATE ledgers SET status='deleted' WHERE id=?", st.ledger.id), ctx.audit(st.ledger.id, "ledger.delete", st.ledger.name, { status: st.ledger.status }, { status: "deleted" })]);
@@ -546,8 +547,8 @@ function describe(r, st) {
   const b = r.before_json ? JSON.parse(r.before_json) : null, a = r.after_json ? JSON.parse(r.after_json) : null;
   const m = (x) => R.money(x.amount, x.cur);
   switch (r.action) {
-    case "expense.add": return `${r.target} ${a.item} ${m(a)}`;
-    case "expense.delete": case "expense.cancel": return `${r.target} ${b.item} ${m(b)}（原內容已留存）`;
+    case "expense.add": return `${r.target} ${shortItem(a.item)} ${m(a)}`;
+    case "expense.delete": case "expense.cancel": return `${r.target} ${shortItem(b.item)} ${m(b)}（原內容已留存）`;
     case "expense.edit": {
       const d = [];
       for (const k of ["item", "amount", "cur", "rate", "payer", "category"]) if (JSON.stringify(b[k]) !== JSON.stringify(a[k])) d.push(`${k}${" "}${b[k]}→${a[k]}`);

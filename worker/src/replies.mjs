@@ -1,3 +1,4 @@
+import { wrapList } from "./width.mjs";
 // Reply builders. Money/text layouts come from design/flex-templates.mjs (read-only, imported as-is).
 // Adapter notes: design's pickMembers (checkbox card) is NOT used — PM changed 選人 to typed commands, so pickCard()
 // below renders names + two examples + a single 「全員均分」 button, reusing the design's colours/money().
@@ -30,14 +31,14 @@ export function pickCard(p) {
   const a = p.names[0] ?? "小明", b = p.names[1] ?? "小美";
   // T-07 (R-SPL-03): plain text + one Quick Reply, no Flex. p.shareText is the U-R5 per-person line.
   return { type: "text", text: [`#${p.no} ${p.item}　要誰分？`, "目前全員均分", p.shareText ?? `每人 ${money(p.share, p.settleCur)}`,
-    "成員：" + p.names.join("、"), "只要部分人分，直接打：", `#${p.no} 不含 ${a}`, `#${p.no} 只有 ${a} ${b}`].join("\n"),
+    wrapList("成員：", p.names), "只要部分人分，直接打：", `#${p.no} 不含 ${a}`, `#${p.no} 只有 ${a} ${b}`].join("\n"),
     quickReply: { items: [{ type: "action", action: { type: "postback", label: "全員均分", data: `act=pickall&no=${p.no}` } }] } };
   return { type: "flex", altText: `#${p.no} ${p.item}：要誰分攤？打 #${p.no} 不含 ${a}`, contents: { type: "bubble", size: "mega",
     body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "16px", contents: [
       t(`#${p.no}　${p.item}`, { weight: "bold", size: "lg" }),
       t(`目前全員均分，每人約 ${money(p.share, p.settleCur)}`, { color: "#6B7280" }),
       { type: "separator", color: "#E5E7EB", margin: "lg" },
-      t("成員：" + p.names.join("、"), { margin: "lg" }),
+      t(wrapList("成員：", p.names), { margin: "lg" }),
       t("要改成部分人分攤，直接打：", { color: "#6B7280", margin: "lg" }),
       t(`#${p.no} 不含 ${a}`, { weight: "bold" }),
       t(`#${p.no} 只有 ${a} ${b}`, { weight: "bold" }),
