@@ -246,6 +246,7 @@ async function openLedger(ctx, groupKey, cmd) {
   const active = await db.first("SELECT * FROM ledgers WHERE group_id=? AND status='active'", groupKey);
   if (active) fail(`這個群組已經有帳本「${active.name}」。直接打「拉麵 1500」記帳，或打「說明」。`);
   const name = cmd.name || "分帳", cur = cmd.cur ?? "TWD";
+  if (["支出", "還款", "成員"].includes(name.trim())) fail(`⚠️「${name.trim()}」是紀錄的篩選詞\n請換一個帳本名稱`);
   let creator = null;
   if (src.userId) {
     const prof = await ctx.line.getMemberProfile(src, src.userId).catch(() => null);
