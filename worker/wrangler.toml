@@ -16,3 +16,9 @@ database_name = "split-bill"
 # It prints a database_id (a UUID). Replace the placeholder below with it.
 database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"
 migrations_dir = "migrations"  # 0001.sql, 0002.sql ... applied in filename order
+
+# Web (LIFF) static files. public/ is the only copy; the Worker reads it through this binding.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true

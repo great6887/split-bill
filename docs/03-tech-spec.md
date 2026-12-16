@@ -190,7 +190,7 @@
 
 ## 3. B 部分：網頁（LIFF，畫面照候選 7）
 
-### - [ ] T-14 網頁的位置與載入
+### - [x] T-14 網頁的位置與載入
 
 - 同一個 Worker 同時處理 LINE webhook 和網頁：`POST /webhook` 維持現在的簽章驗證；`GET /app/*` 提供網頁靜態檔；`/api/*` 提供資料。靜態檔用 Workers 的靜態資源功能（`wrangler.toml` 的 assets）。
 - 網頁是候選 7 的畫面改成會連資料的版本：HTML、CSS、JS 都放在 Worker 裡，不從外部網路載入任何東西（字型用系統字）。
@@ -207,7 +207,7 @@
   - 候選 7 頂端的「示範畫面」選單和「示範：誰打開」切換只是設計稿的工具，正式版不放（02 W-R10）。
   - 聊天室的每行 16 字規則（U-R2）只管聊天室回覆，網頁不適用。
 
-### - [ ] T-15 身分確認
+### - [x] T-15 身分確認
 
 - 網頁呼叫 `liff.init` 後取得 ID token（`liff.getIDToken()`），每次呼叫 API 都放在 `Authorization: Bearer <id_token>`。
 - 伺服器把 ID token 送到 LINE 的驗證端點 `POST https://api.line.me/oauth2/v2.1/verify`，帶 `id_token` 和 `client_id`（LINE Login channel 的 ID，放在 Worker 設定，不是密鑰）。LINE 回傳的 `sub` 就是這個人的 userId。不相信網頁自己說的 userId。

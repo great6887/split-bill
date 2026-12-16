@@ -4,6 +4,7 @@ import { parse, parsePostback, guessCategory } from "./parse.mjs";
 import { Db } from "./db.mjs";
 import { HttpLineClient } from "./line.mjs";
 import * as R from "./replies.mjs";
+import { ensureToken } from "./web.mjs";
 
 class UserError extends Error {}
 class DupEvent extends Error {}
@@ -141,12 +142,18 @@ async function route(ctx) {
   if (await ctx.seen()) return null;                       // duplicate / redelivered event
   if (!ctx.me && !WRITE_FREE.has(cmd.type)) return null;   // cannot attribute the action
   if (ledger.status === "archived" && !WRITE_FREE.has(cmd.type)) return { replies: T("這本帳已封存（唯讀）。打「開帳」可以開新的一本。") };
-  return guarded(ctx, async () => {
+  const out = await guarded(ctx, async () => {
     for (let attempt = 0; ; attempt++) {
       try { return await run(ctx, ledger, cmd); }
       catch (e) { if (e instanceof UserError || e instanceof DupEvent || attempt >= 1) throw e; }  // retry once (e.g. #N race)
     }
   });
+  // R-WEB-01: 看帳 / 結算 end with the web link (only when LIFF_ID is configured).
+  if (out?.replies && (cmd.type === "ledger" || cmd.type === "settle") && ctx.env.LIFF_ID && ctx.src.type === "group" && !Array.isArray(out.replies) && out.replies.type === "text") {
+    const token = await ensureToken(ctx.db, ledger);
+    out.replies.text += `\n\n打開網頁看帳：https://liff.line.me/${ctx.env.LIFF_ID}?l=${token}`;
+  }
+  return out;
 }
 
 async function guarded(ctx, fn) {
