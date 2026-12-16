@@ -5,6 +5,7 @@ import { Db } from "./db.mjs";
 import { HttpLineClient } from "./line.mjs";
 import * as R from "./replies.mjs";
 import { ensureToken } from "./web.mjs";
+import * as core from "./core.mjs";
 
 class UserError extends Error {}
 class DupEvent extends Error {}
@@ -60,10 +61,9 @@ class Ctx {
     this.me = null;
   }
   audit(ledgerId, action, target, before, after) {
-    return this.db.prep("INSERT INTO audit_log(ledger_id,time,actor,actor_user_id,action,target,before_json,after_json) VALUES(?,?,?,?,?,?,?,?)",
-      ledgerId, this.now, this.me?.display_name ?? "?", this.me?.line_user_id ?? null, action, target ?? null,
-      before == null ? null : JSON.stringify(before), after == null ? null : JSON.stringify(after));
+    return core.auditStmt(this.db, this.who(ledgerId), action, target, before, after);
   }
+  who(ledgerId) { return { ledgerId, now: this.now, actor: this.me?.display_name ?? "?", actorUserId: this.me?.line_user_id ?? null, memberId: this.me?.id, source: "chat" }; }
   // One atomic batch: dedupe row first (PK conflict aborts everything), then the money/audit statements.
   async commit(stmts) {
     const id = this.event.webhookEventId ?? ("local-" + crypto.randomUUID());
@@ -242,11 +242,7 @@ async function run(ctx, ledger, cmd) {
       if (a.error) fail(a.error);
       if (overCap(a.minor, st.settle)) fail("金額太大");
       const seq = (await db.first("SELECT next_seq AS n FROM ledgers WHERE id=?", L)).n;
-      await ctx.commit([
-        nextSeqStmt(ctx, L),
-        db.prep("INSERT INTO settlements(ledger_id,seq,from_id,to_id,amount,recorder_id,created_at,deleted) VALUES(?,?,?,?,?,?,?,0)", L, seq, ctx.me.id, to.id, a.minor, ctx.me.id, ctx.now),
-        ctx.audit(L, "settlement.add", `#${seq}`, null, { no: seq, kind: "還款", from: ctx.me.display_name, to: to.display_name, amount: a.minor }),
-      ]);
+      await ctx.commit(core.repayInsertStmts(ctx.db, st, ctx.who(), { seq, from_id: ctx.me.id, to_id: to.id, amount: a.minor }));
       return { replies: { type: "text", text: `💵 #${seq} ${ctx.me.display_name} 還給 ${to.display_name} ${R.money(a.minor, st.settle)}（打「結算」看最新清單）`,
         quickReply: { items: [{ type: "action", action: { type: "postback", label: "記錯了，取消", data: `act=undo&no=${seq}` } }] } } };
     }
@@ -394,12 +390,7 @@ async function recordExpense(ctx, st, cmd) {
   const seq = (await ctx.db.first("SELECT next_seq AS n FROM ledgers WHERE id=?", st.ledger.id)).n;
   const e = { seq, item: cmd.item, orig_amount: a.minor, currency: cur, rate, converted_amount: converted, payer_id: payer.id,
     participants: parts, category: guessCategory(cmd.item) };
-  await ctx.commit([
-    nextSeqStmt(ctx, st.ledger.id),
-    ctx.db.prep("INSERT INTO expenses(ledger_id,seq,item,orig_amount,currency,rate,converted_amount,payer_id,participants,category,recorder_id,created_at,updated_at,deleted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)",
-      st.ledger.id, seq, e.item, a.minor, cur, rate, converted, payer.id, JSON.stringify(parts), e.category, ctx.me.id, ctx.now, ctx.now),
-    ctx.audit(st.ledger.id, "expense.add", `#${seq}`, null, snap(st, e)),
-  ]);
+  await ctx.commit(core.expenseInsertStmts(ctx.db, st, ctx.who(), e));
   return { replies: confirmMsg(st, e) };
 }
 
@@ -425,11 +416,7 @@ async function editExpense(ctx, st, no, changes, participants) {
   if (n.converted_amount < 1) fail("換算後不到最小單位，請確認金額與匯率");
   const before = snap(st, e), after = snap(st, n);
   if (JSON.stringify(before) === JSON.stringify(after)) return { replies: T(`#${no} 沒有變動`) };
-  await ctx.commit([
-    ctx.db.prep("UPDATE expenses SET item=?,orig_amount=?,currency=?,rate=?,converted_amount=?,payer_id=?,participants=?,category=?,updated_at=? WHERE ledger_id=? AND seq=? AND deleted=0",
-      n.item, n.orig_amount, n.currency, n.rate, n.converted_amount, n.payer_id, JSON.stringify(n.participants), n.category, ctx.now, st.ledger.id, no),
-    ctx.audit(st.ledger.id, "expense.edit", `#${no}`, before, after),
-  ]);
+  await ctx.commit(core.expenseUpdateStmts(ctx.db, st, ctx.who(), no, e, n));
   return { replies: confirmMsg(st, n, "✏️") };
 }
 
@@ -440,10 +427,7 @@ async function editRepay(ctx, st, p, changes) {
   if (a.error) fail(a.error);
   if (overCap(a.minor, st.settle)) fail("金額太大");
   if (a.minor === p.amount) return { replies: T(`#${p.seq} 沒有變動`) };
-  await ctx.commit([
-    ctx.db.prep("UPDATE settlements SET amount=? WHERE ledger_id=? AND seq=? AND deleted=0", a.minor, st.ledger.id, p.seq),
-    ctx.audit(st.ledger.id, "settlement.edit", `#${p.seq}`, snapPay(st, p), { ...snapPay(st, p), amount: a.minor }),
-  ]);
+  await ctx.commit(core.payUpdateStmts(ctx.db, st, ctx.who(), p, { amount: a.minor }));
   return { replies: T(`✏️ #${p.seq} 還款 ${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)} ${R.money(p.amount, st.settle)} → ${R.money(a.minor, st.settle)}`) };
 }
 
@@ -452,17 +436,11 @@ async function softDelete(ctx, st, no, action) {
   if (!f) return { replies: T(existsNo(st, no) ? `#${no} 已經刪除了` : missing(no)) };
   if (f.kind === "pay") {
     const p = f.row;
-    await ctx.commit([
-      ctx.db.prep("UPDATE settlements SET deleted=1 WHERE ledger_id=? AND seq=? AND deleted=0", st.ledger.id, no),
-      ctx.audit(st.ledger.id, action === "expense.cancel" ? "settlement.cancel" : "settlement.delete", `#${no}`, snapPay(st, p), { deleted: true }),
-    ]);
+    await ctx.commit(core.payDeleteStmts(ctx.db, st, ctx.who(), p, action));
     return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} 還款 ${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)} ${R.money(p.amount, st.settle)}`) };
   }
   const e = f.row;
-  await ctx.commit([
-    ctx.db.prep("UPDATE expenses SET deleted=1, deleted_at=?, deleted_by=?, updated_at=? WHERE ledger_id=? AND seq=? AND deleted=0", ctx.now, ctx.me.id, ctx.now, st.ledger.id, no),
-    ctx.audit(st.ledger.id, action, `#${no}`, snap(st, e), { deleted: true }),   // full snapshot kept in 'before'
-  ]);
+  await ctx.commit(core.expenseDeleteStmts(ctx.db, st, ctx.who(), e, action));   // full snapshot kept in 'before'
   return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} ${e.item} ${R.money(e.orig_amount, e.currency)}`) };
 }
 
@@ -484,7 +462,7 @@ async function postback(ctx, st, cmd) {
     }
     case "archiveyes": {
       if (st.ledger.status !== "active") return null;
-      await ctx.commit([ctx.db.prep("UPDATE ledgers SET status='archived' WHERE id=?", st.ledger.id), ctx.audit(st.ledger.id, "ledger.archive", st.ledger.name, { status: "active" }, { status: "archived" })]);
+      await ctx.commit(core.archiveStmts(ctx.db, st, ctx.who()));
       return { replies: T(`📦 「${st.ledger.name}」已封存（唯讀，紀錄仍可查）。我先退出群組，謝謝大家！`), after: () => ctx.line.leave(ctx.src) };
     }
     default: return null;

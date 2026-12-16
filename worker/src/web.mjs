@@ -3,6 +3,7 @@ import { CURRENCIES, parseAmount, convert, overCap, splitEqual } from "./money.m
 import { computeReport } from "./settle.mjs";
 import { parse, guessCategory } from "./parse.mjs";
 import { Db } from "./db.mjs";
+import * as core from "./core.mjs";
 
 const CATEGORIES = ["住宿", "交通", "餐飲", "門票活動", "購物", "其他"];
 const CN_CUR = { 台幣: "TWD", 新台幣: "TWD", 日圓: "JPY", 日元: "JPY", 韓元: "KRW", 韓圜: "KRW", 美元: "USD", 美金: "USD", 歐元: "EUR", 港幣: "HKD", 人民幣: "CNY", 泰銖: "THB" };
@@ -110,6 +111,8 @@ function settleRows(st, rep) {
   }));
 }
 
+const whoOf = (st, me, now) => ({ ledgerId: st.ledger.id, now, actor: me.display_name, actorUserId: me.line_user_id ?? null, memberId: me.id, source: "web" });
+
 // ---------- permissions ----------
 function writeGuard(st, me) {
   if (me.status === "left") bad(`${me.display_name}已經不在這本帳裡`, 403);
@@ -117,7 +120,8 @@ function writeGuard(st, me) {
   if (st.ledger.status === "deleted") bad("這本帳已刪除，只能看", 403);
 }
 
-const auditStmt = (db, st, me, now, action, target, before, after) =>
+// (audit rows are written by core.mjs)
+const unusedAuditStmt = (db, st, me, now, action, target, before, after) =>
   db.prep("INSERT INTO audit_log(ledger_id,time,actor,actor_user_id,action,target,before_json,after_json,source) VALUES(?,?,?,?,?,?,?,?, 'web')",
     st.ledger.id, now, me.display_name, me.line_user_id ?? null, action, target ?? null,
     before == null ? null : JSON.stringify(before), after == null ? null : JSON.stringify(after));
@@ -272,12 +276,7 @@ async function addEntry(db, st, me, body, now) {
   if (converted < 1) bad("換算後不到最小單位，請確認金額與匯率");
   const seq = await nextSeq(db, st.ledger.id);
   const e = { seq, item, orig_amount: minor, currency: cur, rate, converted_amount: converted, payer_id: payer.id, participants: parts, category, spent_at: spent };
-  await db.batch([
-    db.prep("INSERT INTO expenses(ledger_id,seq,item,orig_amount,currency,rate,converted_amount,payer_id,participants,category,recorder_id,created_at,updated_at,deleted,spent_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)",
-      st.ledger.id, seq, item, minor, cur, rate, converted, payer.id, JSON.stringify(parts), category, me.id, now, now, spent),
-    bumpSeq(db, st.ledger.id),
-    auditStmt(db, st, me, now, "expense.add", `#${seq}`, null, snap(st, e)),
-  ]);
+  await db.batch(core.expenseInsertStmts(db, st, whoOf(st, me, now), e));
   return { no: seq };
 }
 
@@ -312,11 +311,7 @@ async function patchEntry(db, st, me, no, body, now) {
   if (n.converted_amount < 1) bad("換算後不到最小單位，請確認金額與匯率");
   const before = snap(st, e), after = snap(st, n);
   if (JSON.stringify(before) === JSON.stringify(after)) return { no, unchanged: true };
-  const res = await db.batch([
-    db.prep("UPDATE expenses SET item=?,orig_amount=?,currency=?,rate=?,converted_amount=?,payer_id=?,participants=?,category=?,spent_at=?,updated_at=? WHERE ledger_id=? AND seq=? AND deleted=0 AND updated_at=?",
-      n.item, n.orig_amount, n.currency, n.rate, n.converted_amount, n.payer_id, JSON.stringify(n.participants), n.category, n.spent_at, now, st.ledger.id, no, e.updated_at),
-    auditStmt(db, st, me, now, "expense.edit", `#${no}`, before, after),
-  ]);
+  const res = await db.batch(core.expenseUpdateStmts(db, st, whoOf(st, me, now), no, e, n, { sql: "updated_at=?", args: [e.updated_at] }));
   if (!res[0].meta.changes) bad("這筆剛被別人改過", 409);
   return { no };
 }
@@ -334,13 +329,7 @@ async function patchPay(db, st, me, p, body, now) {
   if (n.amount === p.amount && n.spent_at === p.spent_at && n.from_id === p.from_id && n.to_id === p.to_id) return { no: p.seq, unchanged: true };
   // Parties changed: the repayment no longer belongs to the settlement row it came from.
   const key = n.from_id === p.from_id && n.to_id === p.to_id ? p.transfer_key ?? null : null;
-  const res = await db.batch([
-    db.prep("UPDATE settlements SET amount=?, spent_at=?, from_id=?, to_id=?, transfer_key=?, updated_at=? WHERE ledger_id=? AND seq=? AND deleted=0 AND COALESCE(updated_at, created_at)=?",
-      n.amount, n.spent_at, n.from_id, n.to_id, key, now, st.ledger.id, p.seq, p.updated_at),
-    db.prep(`INSERT INTO audit_log(ledger_id,time,actor,actor_user_id,action,target,before_json,after_json,source)
-             SELECT ?,?,?,?,'settlement.edit',?,?,?,'web' WHERE EXISTS (SELECT 1 FROM settlements WHERE ledger_id=? AND seq=? AND updated_at=?)`,
-      st.ledger.id, now, me.display_name, me.line_user_id ?? null, `#${p.seq}`, JSON.stringify(snapPay(st, p)), JSON.stringify({ ...snapPay(st, n), spent_at: n.spent_at }), st.ledger.id, p.seq, now),
-  ]);
+  const res = await db.batch(core.payUpdateStmts(db, st, whoOf(st, me, now), p, { ...n, transfer_key: key }, { sql: "COALESCE(updated_at, created_at)=?", args: [p.updated_at] }));
   if (!res[0].meta.changes) bad("這筆剛被別人改過", 409);
   return { no: p.seq };
 }
@@ -349,18 +338,12 @@ async function deleteEntry(db, st, me, no, now) {
   writeGuard(st, me);
   const e = st.live.find((x) => x.seq === no);
   if (e) {
-    await db.batch([
-      db.prep("UPDATE expenses SET deleted=1, deleted_at=?, deleted_by=?, updated_at=? WHERE ledger_id=? AND seq=? AND deleted=0", now, me.id, now, st.ledger.id, no),
-      auditStmt(db, st, me, now, "expense.delete", `#${no}`, snap(st, e), { deleted: true }),
-    ]);
+    await db.batch(core.expenseDeleteStmts(db, st, whoOf(st, me, now), e, "expense.delete"));
     return { no };
   }
   const p = st.settlements.find((x) => x.seq === no);
   if (!p) bad("找不到這一筆", 404);
-  await db.batch([
-    db.prep("UPDATE settlements SET deleted=1, updated_at=? WHERE ledger_id=? AND seq=? AND deleted=0", now, st.ledger.id, no),
-    auditStmt(db, st, me, now, "settlement.delete", `#${no}`, snapPay(st, p), { deleted: true }),
-  ]);
+  await db.batch(core.payDeleteStmts(db, st, whoOf(st, me, now), p, "settlement.delete"));
   return { no };
 }
 
@@ -412,26 +395,15 @@ async function repay(db, st, me, body, now) {
   // Conditional insert: only if the row is unchanged is guaranteed by re-checking inside the batch via a guard row.
   // D1 batches are atomic; recompute right before and use a WHERE on ledger revision (count of audit rows) to reject races.
   const rev = (await db.first("SELECT COUNT(*) AS c FROM audit_log WHERE ledger_id=?", st.ledger.id)).c;
-  const res = await db.batch([
-    db.prep(`INSERT INTO settlements(ledger_id,seq,from_id,to_id,amount,recorder_id,created_at,deleted,transfer_key,spent_at,updated_at)
-             SELECT ?,?,?,?,?,?,?,0,?,?,? WHERE (SELECT COUNT(*) FROM audit_log WHERE ledger_id=?)=?`,
-      st.ledger.id, seq, row.from, row.to, amount, me.id, now, row.key, now, now, st.ledger.id, rev),
-    db.prep(`UPDATE ledgers SET next_seq=next_seq+1 WHERE id=? AND (SELECT seq FROM settlements WHERE ledger_id=? AND seq=? AND created_at=?) IS NOT NULL`, st.ledger.id, st.ledger.id, seq, now),
-    db.prep(`INSERT INTO audit_log(ledger_id,time,actor,actor_user_id,action,target,before_json,after_json,source)
-             SELECT ?,?,?,?, 'settlement.add', ?, NULL, ?, 'web' WHERE EXISTS (SELECT 1 FROM settlements WHERE ledger_id=? AND seq=? AND created_at=?)`,
-      st.ledger.id, now, me.display_name, me.line_user_id ?? null, `#${seq}`,
-      JSON.stringify({ no: seq, kind: "還款", from: st.nameOf(row.from), to: st.nameOf(row.to), amount }), st.ledger.id, seq, now),
-  ]);
+  const res = await db.batch(core.repayInsertStmts(db, st, whoOf(st, me, now), { seq, from_id: row.from, to_id: row.to, amount, transfer_key: row.key },
+    { sql: "(SELECT COUNT(*) FROM audit_log WHERE ledger_id=?)=?", args: [st.ledger.id, rev] }));
   if (!res[0].meta.changes) bad("清單已更新", 409, { stale: true });
   return { no: seq };
 }
 
 async function close(db, st, me, now) {
   writeGuard(st, me);
-  await db.batch([
-    db.prep("UPDATE ledgers SET status='archived' WHERE id=? AND status='active'", st.ledger.id),
-    auditStmt(db, st, me, now, "ledger.archive", st.ledger.name, { status: "active" }, { status: "archived" }),
-  ]);
+  await db.batch(core.archiveStmts(db, st, whoOf(st, me, now)));
   return { ok: true };
 }
 
