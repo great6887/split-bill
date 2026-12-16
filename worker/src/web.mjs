@@ -394,7 +394,8 @@ async function repay(db, st, me, body, now) {
   const row = rows.find((r) => r.key === body.key);
   if (!row || row.done || row.owed <= 0) bad("這一列已經還清了", 409, { stale: true });
   if (row.from !== me.id && row.to !== me.id) bad("只有這一列的兩個人可以標記", 403);
-  if (body.seen_owed != null && Number(body.seen_owed) !== row.owed) bad("清單已更新", 409, { stale: true, owed: row.owed });
+  if (body.seen_owed == null || body.seen_owed === "" || !Number.isFinite(Number(body.seen_owed))) bad("請重新打開確認框再送出", 400, { stale: true, owed: row.owed });
+  if (Number(body.seen_owed) !== row.owed) bad("清單已更新", 409, { stale: true, owed: row.owed });
   const amount = body.amount == null || body.amount === "" ? row.owed : amountOf(body.amount, st.settle);
   if (amount > row.owed) bad(`不能超過還欠的 ${money(row.owed, st.settle)}`);
   const seq = await nextSeq(db, st.ledger.id);
