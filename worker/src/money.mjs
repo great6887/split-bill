@@ -53,3 +53,17 @@ export function splitEqual(converted, ids, payerId) {
 // Cap: an amount converted to the settlement currency may be at most 100,000,000 major units (exactly 1億 is allowed).
 export const CAP_MAJOR = 100_000_000;
 export const overCap = (convertedMinor, settle) => convertedMinor > CAP_MAJOR * 10 ** CURRENCIES[settle];
+
+// T-08 (R-SET-09): category percentages that add up to exactly 100. Integer arithmetic.
+// Leftover points go to the largest remainder; ties -> larger amount, then built-in category order.
+const CAT_ORDER = ["餐飲", "住宿", "交通", "門票活動", "購物", "其他"];
+const catRank = (c) => { const i = CAT_ORDER.indexOf(c); return i < 0 ? CAT_ORDER.length : i; };
+export function largestRemainder(byCat, total) {
+  const ents = Object.entries(byCat).filter(([, v]) => v > 0);
+  if (!total) return [];
+  const rows = ents.map(([c, v]) => ({ category: c, amount: v, pct: Math.floor((v * 100) / total), rem: (v * 100) % total }));
+  let left = 100 - rows.reduce((s, r) => s + r.pct, 0);
+  const order = (a, b) => b.rem - a.rem || b.amount - a.amount || catRank(a.category) - catRank(b.category) || (a.category < b.category ? -1 : 1);
+  for (const r of [...rows].sort(order)) { if (left <= 0) break; r.pct++; left--; }
+  return rows.sort((a, b) => b.amount - a.amount).map(({ category, amount, pct }) => ({ category, amount, pct }));
+}

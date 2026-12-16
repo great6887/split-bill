@@ -1,4 +1,4 @@
-import { CURRENCIES, parseAmount, parseRate, convert, overCap } from "./money.mjs";
+import { CURRENCIES, parseAmount, parseRate, convert, overCap, largestRemainder } from "./money.mjs";
 import { computeReport } from "./settle.mjs";
 import { parse, parsePostback, guessCategory } from "./parse.mjs";
 import { Db } from "./db.mjs";
@@ -229,8 +229,8 @@ async function ledgerView(st) {
         ...st.settlements.map((p) => ({ seq: p.seq, r: { no: p.seq, item: "還款", amount: p.amount, cur: st.settle, payer: `${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)}` } }))]
         .sort((a, b) => b.seq - a.seq).slice(0, 5).map((x) => x.r);
       const msg = R.ledgerText({ name: st.ledger.name, settleCur: st.settle, total: rep.total, people, recent });
-      const cats = Object.entries(rep.byCategory).sort((a, b) => b[1] - a[1]);
-      if (cats.length) msg.text += "\n\n分類\n" + cats.map(([c, v]) => `${c}　${R.money(v, st.settle)}（${Math.round((v * 100) / rep.total)}%）`).join("\n");
+      const cats = largestRemainder(rep.byCategory, rep.total);
+      if (cats.length) msg.text += "\n\n分類\n" + cats.map((c) => `${c.category}　${R.money(c.amount, st.settle)}（${c.pct}%）`).join("\n");
       return { replies: msg };
     }
 

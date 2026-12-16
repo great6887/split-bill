@@ -1,5 +1,5 @@
 // Web (LIFF) API. Identity comes only from a verified LINE ID token; the ledger comes from the random link token.
-import { CURRENCIES, parseAmount, convert, overCap, splitEqual } from "./money.mjs";
+import { CURRENCIES, parseAmount, convert, overCap, splitEqual, largestRemainder } from "./money.mjs";
 import { computeReport } from "./settle.mjs";
 import { parse, guessCategory } from "./parse.mjs";
 import { Db } from "./db.mjs";
@@ -54,14 +54,6 @@ async function load(db, ledger) {
 }
 const report = (st) => computeReport({ members: st.members, expenses: st.live, settlements: st.settlements });
 
-function largestRemainder(byCat, total) {
-  const ents = Object.entries(byCat).filter(([, v]) => v > 0);
-  if (!total) return [];
-  const rows = ents.map(([c, v]) => ({ category: c, amount: v, pct: Math.floor((v * 100) / total), rem: (v * 100) % total }));
-  let left = 100 - rows.reduce((s, r) => s + r.pct, 0);
-  for (const r of [...rows].sort((a, b) => b.rem - a.rem || b.amount - a.amount)) { if (left <= 0) break; r.pct++; left--; }
-  return rows.sort((a, b) => b.amount - a.amount).map(({ category, amount, pct }) => ({ category, amount, pct }));
-}
 
 const fmtMajor = (minor, cur) => { const d = CURRENCIES[cur] ?? 0; return (minor / 10 ** d).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); };
 const SYM = { TWD: "NT$", JPY: "¥", USD: "US$", KRW: "₩", EUR: "€", HKD: "HK$", CNY: "CN¥", THB: "฿" };
