@@ -229,6 +229,15 @@ async function ledgerView(st) {
         ...st.settlements.map((p) => ({ seq: p.seq, r: { no: p.seq, item: "還款", amount: p.amount, cur: st.settle, payer: `${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)}` } }))]
         .sort((a, b) => b.seq - a.seq).slice(0, 5).map((x) => x.r);
       const msg = R.ledgerText({ name: st.ledger.name, settleCur: st.settle, total: rep.total, people, recent });
+      if (people.length > 12) {
+        // T-09 (R-SET-10): more than 12 listed members -> net only, one line each. Categories and recent 5 stay.
+        const net = st.members.filter((m) => m.status === "in" || rep.rows.get(m.id).paid || rep.rows.get(m.id).owed)
+          .map((m) => { const n = rep.rows.get(m.id).net; return `${m.display_name}　${n > 0 ? "+" : n < 0 ? "−" : ""}${R.money(Math.abs(n), st.settle).replace(/^[^\d−]*/, "")}`; });
+        const lines = msg.text.split("\n");
+        const cut = lines.indexOf("最近 5 筆");
+        const tail = cut > 0 ? lines.slice(cut - 1) : [];
+        msg.text = [lines[0], "", `每人淨額（${R.money(0, st.settle).replace(/[\d,.]+$/, "")}）`, ...net, ...tail].join("\n");
+      }
       const cats = largestRemainder(rep.byCategory, rep.total);
       if (cats.length) msg.text += "\n\n分類\n" + cats.map((c) => `${c.category}　${R.money(c.amount, st.settle)}（${c.pct}%）`).join("\n");
       return { replies: msg };
