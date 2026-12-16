@@ -1,4 +1,4 @@
-import { CURRENCIES, parseAmount, parseRate, convert, overCap, largestRemainder } from "./money.mjs";
+import { CURRENCIES, parseAmount, parseRate, convert, overCap, largestRemainder, splitEqual } from "./money.mjs";
 import { computeReport } from "./settle.mjs";
 import { parse, parsePostback, guessCategory } from "./parse.mjs";
 import { Db } from "./db.mjs";
@@ -431,11 +431,26 @@ function resolveParticipants(st, mode, names) {
   return st.members.map((m) => m.id).filter((id) => pick.includes(id));
 }
 
+// T-12 (U-R5): 「每人 NT$105」 when equal; otherwise 「每人 NT$157（小明 NT$158）」 listing who got more.
+function shareLine(st, e) {
+  const shares = splitEqual(e.converted_amount, e.participants, e.payer_id);
+  const vals = e.participants.map((id) => shares.get(id));
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const base = `每人 ${R.money(lo, st.settle)}`;
+  if (lo === hi) return base;
+  const more = e.participants.filter((id) => shares.get(id) > lo);
+  const groups = [];
+  for (const id of more) { const v = shares.get(id); const g = groups.find((x) => x.v === v); if (g) g.names.push(st.nameOf(id)); else groups.push({ v, names: [st.nameOf(id)] }); }
+  return `${base}（${groups.map((g) => `${g.names.join("、")} ${R.money(g.v, st.settle)}`).join("、")}）`;
+}
+
 function confirmMsg(st, e, icon) {
   const k = e.participants.length, share = Math.floor(e.converted_amount / k);
+  const shareText = shareLine(st, e);
   const all = st.inMembers.every((m) => e.participants.includes(m.id)) && k === st.inMembers.length;
   const msg = R.expenseConfirmText({ no: e.seq, item: shortItem(e.item), amount: e.orig_amount, cur: e.currency, twd: e.converted_amount, settleCur: st.settle,
     payer: st.nameOf(e.payer_id), splitNames: e.participants.map(st.nameOf), splitAll: all, share, category: e.category });
+  msg.text = msg.text.replace(`每人 ${R.money(share, st.settle)}`, shareText);
   if (icon) msg.text = msg.text.replace("✅", icon);
   return msg;
 }
@@ -526,7 +541,7 @@ async function postback(ctx, st, cmd) {
     }
     case "pick": {
       const e = st.live.find((x) => x.seq === cmd.no) ?? fail(missing(cmd.no));
-      return { replies: R.pickCard({ no: e.seq, item: shortItem(e.item), names: st.inMembers.map((m) => m.display_name), share: Math.floor(e.converted_amount / e.participants.length), settleCur: st.settle }) };
+      return { replies: R.pickCard({ no: e.seq, item: shortItem(e.item), names: st.inMembers.map((m) => m.display_name), share: Math.floor(e.converted_amount / e.participants.length), settleCur: st.settle, shareText: shareLine(st, e) }) };
     }
     case "ledgerdelyes": {
       await ctx.commit([ctx.db.prep("UPDATE ledgers SET status='deleted' WHERE id=?", st.ledger.id), ctx.audit(st.ledger.id, "ledger.delete", st.ledger.name, { status: st.ledger.status }, { status: "deleted" })]);
