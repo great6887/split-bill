@@ -286,11 +286,11 @@ function diff(b, a, cur) {
 async function log() {
   const f = state.logf ?? (state.logf = { actor: "", kind: "" });
   const r = await api(`/log?actor=${encodeURIComponent(f.actor)}&kind=${f.kind}`); const cur = r.settle;
-  state.logNext = r.next_before; state.logRows = r.log; state.logMembers = r.members;
+  state.logNext = r.next_before; state.logRows = r.log; state.logEmptyBook = r.empty_book; state.logMembers = r.members;
   const kinds = [["", "全部"], ["expense", "支出"], ["settlement", "還款"], ["member", "成員"], ["rate", "匯率"], ["ledger", "帳本"]];
   const groups = [];
   for (const x of r.log) { const day = new Date(Date.parse(x.time) + 8 * 3600e3).toISOString().slice(0, 10); let g = groups.find((y) => y.day === day); if (!g) groups.push((g = { day, items: [] })); g.items.push(x); }
-  const body = !r.log.length ? `<div class="center">${f.actor || f.kind ? "找不到符合的項目" : "還沒有更動紀錄"}</div>` : groups.map((g) => `<h2>${dayLabel(g.day)}</h2><section class="card">${g.items.map((x) => `<div class="row"><span class="icon">·</span><span style="flex:1"><b>${esc(x.label)} ${esc(x.target ?? "")}</b>
+  const body = !r.log.length || (r.empty_book && !(f.actor || f.kind)) ? `<div class="center">${f.actor || f.kind ? "找不到符合的項目" : "還沒有更動紀錄"}</div>` : groups.map((g) => `<h2>${dayLabel(g.day)}</h2><section class="card">${g.items.map((x) => `<div class="row"><span class="icon">·</span><span style="flex:1"><b>${esc(x.label)} ${esc(x.target ?? "")}</b>
     <br><span class="sub">${x.before && x.after && !x.after.deleted ? diff(x.before, x.after, cur) : desc(x.after ?? x.before, cur)}</span>
     ${x.after?.deleted && x.before ? `<details><summary class="sub">刪除前的內容</summary><span class="sub">${desc(x.before, cur)}</span></details>` : ""}
     <br><span class="sub">${esc(x.actor)}・${hm(x.time)}</span> <span class="tag">${x.source === "web" ? "網頁" : "LINE 聊天室"}</span></span></div>`).join("")}</section>`).join("");
@@ -298,11 +298,11 @@ async function log() {
 }
 function logHtml(rows, cur) {
   const f = state.logf;
-  const r = { log: rows, members: state.logMembers };
+  const r = { log: rows, members: state.logMembers, empty_book: state.logEmptyBook };
   const kinds = [["", "全部"], ["expense", "支出"], ["settlement", "還款"], ["member", "成員"], ["rate", "匯率"], ["ledger", "帳本"]];
   const groups = [];
   for (const x of r.log) { const day = new Date(Date.parse(x.time) + 8 * 3600e3).toISOString().slice(0, 10); let g = groups.find((y) => y.day === day); if (!g) groups.push((g = { day, items: [] })); g.items.push(x); }
-  const body = !r.log.length ? `<div class="center">${f.actor || f.kind ? "找不到符合的項目" : "還沒有更動紀錄"}</div>` : groups.map((g) => `<h2>${dayLabel(g.day)}</h2><section class="card">${g.items.map((x) => `<div class="row"><span class="icon">·</span><span style="flex:1"><b>${esc(x.label)} ${esc(x.target ?? "")}</b>
+  const body = !r.log.length || (r.empty_book && !(f.actor || f.kind)) ? `<div class="center">${f.actor || f.kind ? "找不到符合的項目" : "還沒有更動紀錄"}</div>` : groups.map((g) => `<h2>${dayLabel(g.day)}</h2><section class="card">${g.items.map((x) => `<div class="row"><span class="icon">·</span><span style="flex:1"><b>${esc(x.label)} ${esc(x.target ?? "")}</b>
     <br><span class="sub">${x.before && x.after && !x.after.deleted ? diff(x.before, x.after, cur) : desc(x.after ?? x.before, cur)}</span>
     ${x.after?.deleted && x.before ? `<details><summary class="sub">刪除前的內容</summary><span class="sub">${desc(x.before, cur)}</span></details>` : ""}
     <br><span class="sub">${esc(x.actor)}・${hm(x.time)}</span> <span class="tag">${x.source === "web" ? "網頁" : "LINE 聊天室"}</span></span></div>`).join("")}</section>`).join("");

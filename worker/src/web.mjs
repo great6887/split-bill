@@ -288,7 +288,8 @@ async function patchEntry(db, st, me, no, body, now) {
     if (!p) bad("找不到這一筆", 404);
     return patchPay(db, st, me, p, body, now);
   }
-  if (body.base_updated_at && body.base_updated_at !== e.updated_at) bad("這筆剛被別人改過", 409);
+  if (!body.base_updated_at) bad("請重新載入這一筆再修改", 400);
+  if (body.base_updated_at !== e.updated_at) bad("這筆剛被別人改過", 409);
   const n = { ...e };
   if (body.currency && body.currency.toUpperCase() !== e.currency) {
     const cur = body.currency.toUpperCase();
@@ -311,7 +312,7 @@ async function patchEntry(db, st, me, no, body, now) {
   if (n.converted_amount < 1) bad("換算後不到最小單位，請確認金額與匯率");
   const before = snap(st, e), after = snap(st, n);
   if (JSON.stringify(before) === JSON.stringify(after)) return { no, unchanged: true };
-  const res = await db.batch(core.expenseUpdateStmts(db, st, whoOf(st, me, now), no, e, n, { sql: "updated_at=?", args: [e.updated_at] }));
+  const res = await db.batch(core.expenseUpdateStmts(db, st, whoOf(st, me, now), no, e, n, { sql: "updated_at=?", args: [body.base_updated_at] }));
   if (!res[0].meta.changes) bad("這筆剛被別人改過", 409);
   return { no };
 }
@@ -436,7 +437,9 @@ async function log(db, st, url) {
     before: r.before_json ? JSON.parse(r.before_json) : null, after: r.after_json ? JSON.parse(r.after_json) : null }))
     .filter((r) => r.id < before && (!actor || r.actor_user_id === actor || String(r.actor) === actor) && (!kind || r.kind === kind));
   const out = all.slice(0, limit);
-  return { log: out, next_before: all.length > limit ? out[out.length - 1].id : null, settle: st.settle, members: st.members.map((m) => ({ id: m.id, name: m.display_name, user_id: m.line_user_id })) };
+  // W-32: a ledger with no entry yet (not even a deleted one) shows 「還沒有更動紀錄」, even though 開帳/成員加入 are logged.
+  const empty_book = st.expenses.length === 0 && st.pays.length === 0;
+  return { empty_book, log: out, next_before: all.length > limit ? out[out.length - 1].id : null, settle: st.settle, members: st.members.map((m) => ({ id: m.id, name: m.display_name, user_id: m.line_user_id })) };
 }
 
 // ---------- router ----------
