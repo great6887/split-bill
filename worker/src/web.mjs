@@ -345,7 +345,7 @@ function webParse(text, st) {
   const tok = t.split(" ");
   // replace a Chinese currency name right after the amount
   for (let i = 2; i < tok.length; i++) if (CN_CUR[tok[i]] && /\d$/.test(tok[i - 1].replace(/[,元塊]/g, ""))) { tok[i] = CN_CUR[tok[i]]; break; }
-  const cmd = parse(tok.join(" "));
+  const cmd = parse(tok.join(" "), undefined, st.members.map((m) => m.display_name));
   if (!cmd || cmd.type !== "expense") return { ok: false, error: "看不懂這筆，請用下面的欄位填" };
   const cur = cmd.cur ?? st.settle;
   const payer = cmd.payer ? st.members.find((m) => m.display_name === cmd.payer) : null;

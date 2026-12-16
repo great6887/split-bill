@@ -237,10 +237,10 @@ function form(e) {
   return `${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
   <section class="card" style="text-align:center"><button class="chip" data-act="currency">${esc(d.currency)} ⌄</button><input class="amt" id="amount" inputmode="decimal" placeholder="0" value="${esc(d.amount)}" ${ro ? "disabled" : ""}>
   ${edit && d.currency !== cur ? `<div class="sub">約 ${money(e.converted, cur)}・匯率 ${esc(e.rate)}</div>` : ""}</section>
-  ${edit ? "" : `<input class="field" id="quick" placeholder="也可以直接打：拉麵 4500 日圓 小明付" ${ro ? "disabled" : ""}><div class="err" id="quickErr"></div>`}
-  <input class="field" id="item" placeholder="內容" value="${esc(d.item)}" style="margin-top:8px" ${ro ? "disabled" : ""}>
+  <label class="itemfld"><span>內容</span><input class="field" id="item" aria-label="內容" aria-describedby="${edit ? "" : "hint1"}" value="${esc(d.item)}" ${ro ? "disabled" : ""}></label>
+  ${edit ? "" : `<p class="hint" id="hint1">${SVG(`<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.1"/>`, 16)}也可以直接打：拉麵 4500 日圓 小明付</p><div class="err" id="quickErr">${esc(state.quickErr ?? "")}</div>`}
   <h2>分類</h2><div class="cats">${CATS.map((c) => `<button data-category="${c}" class="${d.category === c ? "on" : ""}" ${ro ? "disabled" : ""}>${SVG(CAT_ICON[c], 24)}<small>${c}</small></button>`).join("")}</div>
-  <section class="card"><div class="row"><span>誰付的</span><select class="field" id="payer" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === d.payer_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
+  <section class="card"><div class="payerfld" role="group" aria-label="誰付的"><span>誰付的</span><div class="pp">${L.in_members.map((m, i) => `<button type="button" data-payer="${m.id}" class="${m.id === d.payer_id ? "on" : ""}" aria-pressed="${m.id === d.payer_id}" ${ro ? "disabled" : ""}><span class="avatar pav">${esc([...m.name][0] ?? "")}</span>${esc(m.name)}</button>`).join("")}</div></div>
   <button class="row" data-act="split" ${ro ? "disabled" : ""}><span>怎麼分</span><span>${splitLabel(d)}</span></button>
   ${dateRow(d, ro)}</section>
   ${edit ? `<p class="sub">${esc(e.recorder)} ${md(e.created_at)} ${hm(e.created_at)} 記・來自 ${e.source === "web" ? "網頁" : "LINE 聊天室"}・<button class="ghost" data-go="log">看更動紀錄</button></p>` : ""}
@@ -251,7 +251,7 @@ function collect() {
   const d = state.form;
   const a = $("amount"); if (a) d.amount = a.value.trim();
   const it = $("item"); if (it) d.item = it.value;
-  const p = $("payer"); if (p) d.payer_id = Number(p.value);
+
   return d;
 }
 
@@ -391,6 +391,7 @@ document.addEventListener("click", async (ev) => {
     if (ds.actor !== undefined) { state.logf.actor = ds.actor; return render(); }
     if (ds.kind !== undefined) { state.logf.kind = ds.kind; return render(); }
     if (ds.category) { collect().category = ds.category; return render(); }
+    if (ds.payer) { collect().payer_id = Number(ds.payer); return render(); }
     if (ds.act === "currency") { const d = collect(); const list = L.currencies; d.currency = list[(list.indexOf(d.currency) + 1) % list.length]; return render(); }
     if (ds.act === "split") {
       collect();
@@ -443,19 +444,22 @@ document.addEventListener("input", async (ev) => {
   if (ev.target.id === "q") { state.filter.q = ev.target.value; clearTimeout(qt); qt = setTimeout(async () => { const pos = ev.target.selectionStart; await render(); const q = $("q"); q.focus(); q.setSelectionRange(pos, pos); }, 250); }
   if (ev.target.id === "amount") { const btn = document.querySelector("[data-act=save]"); if (btn) btn.disabled = !ev.target.value.trim();
     const lab = document.querySelector("[data-act=split] span:last-child"); if (lab && state.form) { state.form.amount = ev.target.value.trim(); lab.textContent = splitLabel(state.form); } }
-  if (ev.target.id === "quick") {
+  if (ev.target.id === "item" && page === "add") {
     clearTimeout(qt);
+    const text = ev.target.value;
+    if (!/\s/.test(text.trim())) { state.quickErr = ""; const el = $("quickErr"); if (el) el.textContent = ""; return; }
     qt = setTimeout(async () => {
-      const r = await api("/parse", { method: "POST", body: JSON.stringify({ text: ev.target.value }) });
-      if (!ev.target.value.trim()) { $("quickErr").textContent = ""; return; }
-      if (!r.ok) { $("quickErr").textContent = r.error; return; }
-      $("quickErr").textContent = "";
+      const r = await api("/parse", { method: "POST", body: JSON.stringify({ text }) });
+      const el = $("quickErr");
+      if ($("item")?.value !== text) return;
+      if (!r.ok) { state.quickErr = /\d/.test(text) ? r.error : ""; if (el) el.textContent = state.quickErr; return; }
+      state.quickErr = "";
       const d = collect();
       Object.assign(d, { item: r.item, amount: r.amount, currency: r.currency });
       if (r.payer_id) d.payer_id = r.payer_id;
       if (r.participants) d.participants = r.participants;
       if (r.category) d.category = r.category;
-      const keep = ev.target.value; await render(); $("quick").value = keep;
+      await render(); const it = $("item"); if (it) { it.focus(); it.setSelectionRange(it.value.length, it.value.length); }
     }, 300);
   }
 });
