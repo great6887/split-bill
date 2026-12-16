@@ -12,7 +12,7 @@ class UserError extends Error {}
 class DupEvent extends Error {}
 const fail = (m) => { throw new UserError(m); };
 const T = R.text;
-const NO_LEDGER_MSG = "這個群組還沒有帳本，打『開帳 名稱』開始";
+const NO_LEDGER_MSG = "這個群組還沒有帳本\n打「開帳 名稱」開始";
 // explicit commands (and their variants) that answer when there is no ledger
 const NO_LEDGER_REPLY = new Set(["ledger", "settle", "log", "repay", "edit", "delete", "split", "deleteLedger", "rate", "rates", "close", "rename", "addMember", "removeMember"]);
 const VIEW_ONLY = new Set(["ledger", "settle", "log", "books", "help"]);
@@ -40,7 +40,7 @@ async function loadState(db, ledger) {
 }
 const report = (st) => computeReport({ members: st.members, expenses: st.live, settlements: st.settlements });
 const findMember = (st, name) => st.members.find((m) => m.display_name === name);
-const unknownName = (st, n) => { const names = st.inMembers.map((m) => m.display_name); const one = `找不到「${n}」。目前成員：${names.join("、")}`; return width(one) <= 16 ? one : `找不到「${n}」。\n` + wrapList("目前成員：", names); };
+const unknownName = (st, n) => { const names = st.inMembers.map((m) => m.display_name); return `找不到「${n}」\n` + wrapList("目前成員：", names); };
 const memberOrFail = (st, n) => findMember(st, n) ?? fail(unknownName(st, n));
 const snapPay = (st, p) => ({ no: p.seq, kind: "還款", from: st.nameOf(p.from_id), to: st.nameOf(p.to_id), amount: p.amount });
 // live expense or repayment with this #N (shared numbering)
@@ -165,7 +165,7 @@ async function route(ctx) {
   }
   if (await ctx.seen()) return null;                       // duplicate / redelivered event
   if (!ctx.me && !WRITE_FREE.has(cmd.type)) return null;   // cannot attribute the action
-  if (ledger.status === "archived" && !WRITE_FREE.has(cmd.type)) return { replies: T("這本帳已封存（唯讀）。打「開帳」可以開新的一本。") };
+  if (ledger.status === "archived" && !WRITE_FREE.has(cmd.type)) return { replies: T("⚠️ 這本帳已封存（唯讀）\n打「開帳」開新的一本") };
   const out = await guarded(ctx, async () => {
     for (let attempt = 0; ; attempt++) {
       try { return await run(ctx, ledger, cmd); }
@@ -182,7 +182,7 @@ async function route(ctx) {
 
 async function guarded(ctx, fn) {
   try { return await fn(); }
-  catch (e) { if (e instanceof UserError) return { replies: T(e.message) }; throw e; }
+  catch (e) { if (e instanceof UserError) return { replies: T(errText(e.message)) }; throw e; }
 }
 
 async function quietJoin(ctx, ledger) {
@@ -221,7 +221,7 @@ async function showBook(ctx, groupKey, cmd) {
     return out;
   }
   const out = await ledgerView(st);
-  out.replies.text = out.replies.text.replace(/^📒 [^\n]*?　/, `📒 ${head}　`);
+  out.replies.text = out.replies.text.replace(/^📒 [^\n]*/, `📒 ${head}`);
   if (ctx.env.LIFF_ID && ctx.src.type === "group") {
     const token = await ensureToken(ctx.db, row);
     out.replies.text += `\n\n打開網頁看帳：https://liff.line.me/${ctx.env.LIFF_ID}?l=${token}`;
@@ -236,18 +236,11 @@ async function ledgerView(st) {
       const recent = [...st.live.map((e) => ({ seq: e.seq, r: { no: e.seq, item: shortItem(e.item), amount: e.orig_amount, cur: e.currency, payer: st.nameOf(e.payer_id) } })),
         ...st.settlements.map((p) => ({ seq: p.seq, r: { no: p.seq, item: "還款", amount: p.amount, cur: st.settle, payer: `${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)}` } }))]
         .sort((a, b) => b.seq - a.seq).slice(0, 5).map((x) => x.r);
-      const msg = R.ledgerText({ name: st.ledger.name, settleCur: st.settle, total: rep.total, people, recent });
-      if (people.length > 12) {
-        // T-09 (R-SET-10): more than 12 listed members -> net only, one line each. Categories and recent 5 stay.
-        const net = st.members.filter((m) => m.status === "in" || rep.rows.get(m.id).paid || rep.rows.get(m.id).owed)
-          .map((m) => { const n = rep.rows.get(m.id).net; return `${shortName(m.display_name)}　${n > 0 ? "+" : n < 0 ? "−" : ""}${R.money(Math.abs(n), st.settle).replace(/^[^\d−]*/, "")}`; });
-        const lines = msg.text.split("\n");
-        const cut = lines.indexOf("最近 5 筆");
-        const tail = cut > 0 ? lines.slice(cut - 1) : [];
-        msg.text = [lines[0], "", `每人淨額（${R.money(0, st.settle).replace(/[\d,.]+$/, "")}）`, ...net, ...tail].join("\n");
-      }
+      const listed = st.members.filter((m) => m.status === "in" || rep.rows.get(m.id).paid || rep.rows.get(m.id).owed);
       const cats = largestRemainder(rep.byCategory, rep.total);
-      if (cats.length) msg.text += "\n\n分類\n" + cats.map((c) => `${c.category}　${R.money(c.amount, st.settle)}（${c.pct}%）`).join("\n");
+      // T-09 (R-SET-10): more than 12 listed members -> net only, one line each. Categories and recent 5 stay.
+      const msg = R.ledgerLines({ name: st.ledger.name, settleCur: st.settle, total: rep.total, people, recent, cats,
+        nets: listed.length > 12 ? listed.map((m) => ({ name: shortName(m.display_name), net: rep.rows.get(m.id).net })) : null });
       return { replies: msg };
     }
 
@@ -256,7 +249,7 @@ async function groupBooks(ctx, groupKey) {
 }
 async function listBooks(ctx, groupKey) {
   const books = await groupBooks(ctx, groupKey);
-  if (!books.length) return { replies: T("這個群組還沒有帳本，打「開帳 名稱」開始") };
+  if (!books.length) return { replies: T(NO_LEDGER_MSG) };
   const lines = [`📚 帳本列表（${books.length} 本）`];
   books.forEach((b, i) => lines.push(`第${i + 1}本 ${shortItem(b.name)}`, `　${STATUS_TEXT[b.status]}・${taipeiDate(b.created_at)} 開帳`));
   lines.push("看某一本：看帳 第2本");
@@ -267,7 +260,7 @@ async function listBooks(ctx, groupKey) {
 async function openLedger(ctx, groupKey, cmd) {
   const { db, src } = ctx;
   const active = await db.first("SELECT * FROM ledgers WHERE group_id=? AND status='active'", groupKey);
-  if (active) fail(`這個群組已經有帳本「${active.name}」。直接打「拉麵 1500」記帳，或打「說明」。`);
+  if (active) fail(`⚠️ 已經有帳本「${active.name}」\n直接打「拉麵 1500」記帳`);
   const name = cmd.name || "分帳", cur = cmd.cur ?? "TWD";
   if (["支出", "還款", "成員"].includes(name.trim())) fail(`⚠️「${name.trim()}」是紀錄的篩選詞\n請換一個帳本名稱`);
   let creator = null;
@@ -282,7 +275,7 @@ async function openLedger(ctx, groupKey, cmd) {
   stmts.push(db.prep(`INSERT INTO audit_log(ledger_id,time,actor,actor_user_id,action,target,before_json,after_json) VALUES(${lid},?,?,?,?,?,?,?)`,
     groupKey, ctx.now, actor, src.userId ?? null, "ledger.create", name, null, JSON.stringify({ name, settle_currency: cur })));
   await ctx.commit(stmts);
-  return { replies: T(`📒 已開帳「${name}」，結算幣別 ${cur}。\n直接打「拉麵 1500」記帳；外幣先設匯率，例如「匯率 JPY 0.21」。打「說明」看全部指令。`) };
+  return { replies: T(`📒 已開帳「${name}」\n結算幣別 ${cur}\n記帳：拉麵 1500\n外幣先設匯率：匯率 JPY 0.21\n打「說明」看全部指令`) };
 }
 
 async function run(ctx, ledger, cmd) {
@@ -291,58 +284,58 @@ async function run(ctx, ledger, cmd) {
   const L = ledger.id;
   switch (cmd.type) {
     case "help": return { replies: T(R.HELP) };
-    case "error": fail(cmd.msg);
-    case "badAmount": fail(/^-|^0+(\.0+)?$/.test(cmd.amount) ? "金額要大於 0" : `金額要是數字，例如「${cmd.item} 1500」`);
-    case "open": fail(`這個群組已經有帳本「${ledger.name}」。`);
+    case "error": fail(cmd.msg === "金額太大" ? tooBig(st) : cmd.msg);
+    case "badAmount": fail(/^-|^0+(\.0+)?$/.test(cmd.amount) ? "⚠️ 金額要大於 0" : `⚠️ 金額要是數字\n例如「${cmd.item} 1500」`);
+    case "open": fail(`⚠️ 已經有帳本「${ledger.name}」\n直接打「拉麵 1500」記帳`);
 
     case "expense": return recordExpense(ctx, st, cmd);
     case "edit": {
       const f = findNo(st, cmd.no);
       if (f?.kind === "pay") return editRepay(ctx, st, f.row, cmd.changes);
-      if (!f && st.pays.some((x) => x.seq === cmd.no)) fail(`#${cmd.no} 已經刪除了`);
+      if (!f && st.pays.some((x) => x.seq === cmd.no)) fail(`⚠️ #${cmd.no} 已經刪除了`);
       return editExpense(ctx, st, cmd.no, cmd.changes);
     }
     case "split": {
-      if (!findNo(st, cmd.no) && st.pays.some((x) => x.seq === cmd.no)) fail(`#${cmd.no} 是還款，沒有分攤人`);
+      if (!findNo(st, cmd.no) && st.pays.some((x) => x.seq === cmd.no)) fail(`⚠️ #${cmd.no} 是還款，沒有分攤人`);
       return editExpense(ctx, st, cmd.no, {}, resolveParticipants(st, cmd.mode, cmd.names));
     }
 
     case "delete": {
       const f = findNo(st, cmd.no) ?? fail(missing(cmd.no));
-      const what = f.kind === "expense" ? `${shortItem(f.row.item)} ${R.money(f.row.orig_amount, f.row.currency)}`
-        : `還款 ${st.nameOf(f.row.from_id)}→${st.nameOf(f.row.to_id)} ${R.money(f.row.amount, st.settle)}`;
-      return { replies: R.confirmTemplate(`確定要刪除 #${cmd.no} ${what}？`, `act=delyes&no=${cmd.no}`) };
+      const what = f.kind === "expense" ? `確定要刪除 #${cmd.no} ${shortItem(f.row.item)}？\n${R.money(f.row.orig_amount, f.row.currency)}・${st.nameOf(f.row.payer_id)}付`
+        : `確定要刪除 #${cmd.no} 還款？\n${st.nameOf(f.row.from_id)} → ${st.nameOf(f.row.to_id)} ${R.money(f.row.amount, st.settle)}`;
+      return { replies: R.confirmTemplate(what, `act=delyes&no=${cmd.no}`, "act=noop", "刪除") };
     }
     case "deleteLedger":
-      return { replies: R.confirmTemplate(`確定要刪除帳本「${ledger.name}」？刪除後不能再記帳，操作紀錄仍可查。`, "act=ledgerdelyes") };
+      return { replies: R.confirmTemplate(`確定要刪除帳本「${ledger.name}」？\n刪除後不能再記帳\n紀錄還是查得到`, "act=ledgerdelyes", "act=noop", "刪除") };
     case "postback": return postback(ctx, st, cmd);
 
     case "repay": {
-      if (["自己", "我", "本人"].includes(cmd.to)) fail("不能還給自己");
+      if (["自己", "我", "本人"].includes(cmd.to)) fail("⚠️ 不能還給自己");
       const to = memberOrFail(st, cmd.to);
-      if (to.id === ctx.me.id) fail("不能還給自己");
+      if (to.id === ctx.me.id) fail("⚠️ 不能還給自己");
       const a = parseAmount(cmd.amount, st.settle);
       if (a.error) fail(a.error);
-      if (overCap(a.minor, st.settle)) fail("金額太大");
+      if (overCap(a.minor, st.settle)) fail(tooBig(st));
       const seq = (await db.first("SELECT next_seq AS n FROM ledgers WHERE id=?", L)).n;
       await ctx.commit(core.repayInsertStmts(ctx.db, st, ctx.who(), { seq, from_id: ctx.me.id, to_id: to.id, amount: a.minor }));
-      return { replies: { type: "text", text: `💵 #${seq} ${ctx.me.display_name} 還給 ${to.display_name} ${R.money(a.minor, st.settle)}（打「結算」看最新清單）`,
+      return { replies: { type: "text", text: `💵 #${seq} 還款\n${ctx.me.display_name} → ${to.display_name} ${R.money(a.minor, st.settle)}\n打「結算」看最新清單`,
         quickReply: { items: [{ type: "action", action: { type: "postback", label: "記錯了，取消", data: `act=undo&no=${seq}` } }] } } };
     }
 
     case "rates": {
       const lines = Object.entries(st.rates).map(([c, r]) => `1 ${c} = ${r} ${st.settle}`);
-      return { replies: T(lines.length ? "目前匯率\n" + lines.join("\n") : "還沒設定匯率。例如：匯率 JPY 0.21") };
+      return { replies: T(lines.length ? "💱 目前匯率\n" + lines.join("\n") : "💱 還沒設定匯率\n例如：匯率 JPY 0.21") };
     }
     case "rate": {
-      if (CURRENCIES[cmd.cur] === undefined) fail(`不支援的幣別 ${cmd.cur}（支援：${Object.keys(CURRENCIES).join("、")}）`);
+      if (CURRENCIES[cmd.cur] === undefined) fail(badCur(cmd.cur));
       if (cmd.cur === st.settle) fail(`${cmd.cur} 是結算幣別，不用設匯率`);
       const r = parseRate(cmd.rate) ?? fail("匯率要是大於 0 的數字，例如 匯率 JPY 0.21");
       await ctx.commit([
         db.prep("INSERT INTO rates(ledger_id,currency,rate,updated_at) VALUES(?,?,?,?) ON CONFLICT(ledger_id,currency) DO UPDATE SET rate=excluded.rate, updated_at=excluded.updated_at", L, cmd.cur, r.text, ctx.now),
         ctx.audit(L, "rate.update", cmd.cur, st.rates[cmd.cur] ? { rate: st.rates[cmd.cur] } : null, { rate: r.text }),
       ]);
-      return { replies: T(`💱 匯率已更新：1 ${cmd.cur} = ${r.text} ${st.settle}（只影響之後的新支出，舊帳不變）`) };
+      return { replies: T(`💱 1 ${cmd.cur} = ${r.text} ${st.settle}\n只影響之後的新支出`) };
     }
 
     case "ledger": return ledgerView(st);
@@ -350,9 +343,8 @@ async function run(ctx, ledger, cmd) {
       const rep = report(st);
       const nets = st.members.filter((m) => m.status === "in" || rep.rows.get(m.id).net).map((m) => ({ name: m.display_name, net: rep.rows.get(m.id).net }));
       const transfers = rep.transfers.map((t) => ({ from: st.nameOf(t.from), to: st.nameOf(t.to), amount: t.amount }));
-      const msg = R.settlementText({ name: ledger.name, settleCur: st.settle, nets, transfers });
+      const msg = R.settleLines({ name: ledger.name, settleCur: st.settle, nets, transfers });
       if (st.settlements.length) msg.text += "\n\n已記錄的還款\n" + st.settlements.map((p) => `#${p.seq} ${st.nameOf(p.from_id)} → ${st.nameOf(p.to_id)}　${R.money(p.amount, st.settle)}`).join("\n");
-      if (!transfers.length) msg.text += "\n可以打「結清」封存帳本。";
       return { replies: msg };
     }
     case "log": return showLog(ctx, st, cmd.filter);
@@ -364,38 +356,50 @@ async function run(ctx, ledger, cmd) {
 
     case "rename": {
       const who = cmd.from ? memberOrFail(st, cmd.from) : ctx.me;
-      if (findMember(st, cmd.to)) fail(`名字「${cmd.to}」已經有人用了，換一個`);
+      if (findMember(st, cmd.to)) fail(`⚠️ 名字「${cmd.to}」已經有人用了\n換一個`);
       await ctx.commit([
         db.prep("UPDATE members SET display_name=? WHERE id=?", cmd.to, who.id),
         ctx.audit(L, "member.rename", cmd.to, { name: who.display_name }, { name: cmd.to }),
       ]);
-      return { replies: T(`✏️ 「${who.display_name}」改名為「${cmd.to}」（歷史帳目不變）`) };
+      return { replies: T(`✏️ ${who.display_name} 改名為 ${cmd.to}\n歷史帳目不變`) };
     }
     case "addMember": {
       const ex = findMember(st, cmd.name);
-      if (ex?.status === "in") fail(`「${cmd.name}」已經是成員了`);
+      if (ex?.status === "in") fail(`⚠️ 「${cmd.name}」已經是成員了`);
       if (ex) {
         await ctx.commit([db.prep("UPDATE members SET status='in' WHERE id=?", ex.id), ctx.audit(L, "member.add", ex.display_name, { status: "left" }, { status: "in" })]);
-        return { replies: T(`已把「${ex.display_name}」加回來`) };
+        return { replies: T(`👋 已把「${ex.display_name}」加回來`) };
       }
       await ctx.commit([
         db.prep("INSERT INTO members(ledger_id,line_user_id,display_name,status,join_order,joined_at) VALUES(?,NULL,?, 'in', (SELECT COALESCE(MAX(join_order),0)+1 FROM members WHERE ledger_id=?), ?)", L, cmd.name, L, ctx.now),
         ctx.audit(L, "member.add", cmd.name, null, { name: cmd.name, manual: true }),
       ]);
-      return { replies: T(`已新增成員「${cmd.name}」，之後可用「${cmd.name}付」幫他記帳`) };
+      return { replies: T(`👋 已新增成員「${cmd.name}」\n幫他記帳：拉麵 300 ${cmd.name}付`) };
     }
     case "removeMember": {
       const m = memberOrFail(st, cmd.name);
-      if (m.status === "left") fail(`「${m.display_name}」已經不在帳內`);
+      if (m.status === "left") fail(`⚠️ 「${m.display_name}」已經不在帳內`);
       await ctx.commit([db.prep("UPDATE members SET status='left' WHERE id=?", m.id), ctx.audit(L, "member.remove", m.display_name, { status: "in" }, { status: "left" })]);
-      return { replies: T(`已移除「${m.display_name}」（歷史帳目保留，標示為已離開）`) };
+      return { replies: T(`👋 已移除「${m.display_name}」\n歷史帳目保留`) };
     }
   }
   return null;
 }
 
 const existsNo = (st, no) => st.expenses.some((x) => x.seq === no) || st.pays.some((x) => x.seq === no);
-const missing = (no) => `找不到 #${no}，打「看帳」看目前編號`;
+// T-13 (U-29, U-R4): every error starts with 「⚠️ 」; known one-line errors are split into what is wrong / what to do.
+const ERR_SPLIT = [
+  [/^金額要大於 0$/, "⚠️ 金額要大於 0"],
+  [/^換算後不到最小單位，請確認金額與匯率$/, "⚠️ 換算後不到最小單位\n請確認金額與匯率"],
+  [/^分攤的人不能是空的$/, "⚠️ 分攤的人不能是空的"],
+];
+const errText = (m) => {
+  for (const [re, to] of ERR_SPLIT) if (re.test(m) && to) return to;
+  return m.startsWith("⚠️") ? m : `⚠️ ${m}`;
+};
+const missing = (no) => `⚠️ 找不到 #${no}\n打「看帳」看目前編號`;
+const tooBig = (st) => `⚠️ 金額太大\n上限 ${R.money(100_000_000 * 10 ** (CURRENCIES[st.settle] ?? 0), st.settle)}`;
+const badCur = (c) => { const ks = Object.keys(CURRENCIES); return `⚠️ 不支援的幣別 ${c}\n可用：${ks.slice(0, 4).join(" ")}\n${ks.slice(4).join(" ")}`; };
 
 async function resolvePayer(ctx, st, cmd) {
   const mentions = (ctx.mention?.mentionees ?? []).filter((m) => m.type !== "all");
@@ -427,7 +431,7 @@ async function resolvePayer(ctx, st, cmd) {
 function resolveParticipants(st, mode, names) {
   const ids = [...new Set(names)].map((n) => memberOrFail(st, n).id);
   const pick = mode === "only" ? ids : st.inMembers.map((m) => m.id).filter((id) => !ids.includes(id));
-  if (!pick.length) fail("分攤的人不能是空的");
+  if (!pick.length) fail("⚠️ 分攤的人不能是空的");
   return st.members.map((m) => m.id).filter((id) => pick.includes(id));
 }
 
@@ -448,23 +452,20 @@ function confirmMsg(st, e, icon) {
   const k = e.participants.length, share = Math.floor(e.converted_amount / k);
   const shareText = shareLine(st, e);
   const all = st.inMembers.every((m) => e.participants.includes(m.id)) && k === st.inMembers.length;
-  const msg = R.expenseConfirmText({ no: e.seq, item: shortItem(e.item), amount: e.orig_amount, cur: e.currency, twd: e.converted_amount, settleCur: st.settle,
-    payer: st.nameOf(e.payer_id), splitNames: e.participants.map(st.nameOf), splitAll: all, share, category: e.category });
-  msg.text = msg.text.replace(`每人 ${R.money(share, st.settle)}`, shareText);
-  if (icon) msg.text = msg.text.replace("✅", icon);
-  return msg;
+  return R.expenseText({ no: e.seq, item: shortItem(e.item), amount: e.orig_amount, cur: e.currency, twd: e.converted_amount, settleCur: st.settle,
+    payer: st.nameOf(e.payer_id), splitNames: e.participants.map(st.nameOf), splitAll: all, category: e.category }, shareText, icon ?? "✅");
 }
 
 function currencyAndRate(st, cur) {
-  if (CURRENCIES[cur] === undefined) fail(`不支援的幣別 ${cur}（支援：${Object.keys(CURRENCIES).join("、")}）`);
+  if (CURRENCIES[cur] === undefined) fail(badCur(cur));
   if (cur === st.settle) return "1";
-  return st.rates[cur] ?? fail(`還沒設定 ${cur} 匯率，請先打「匯率 ${cur} 0.21」（數字換成實際匯率）`);
+  return st.rates[cur] ?? fail(`⚠️ 還沒設定 ${cur} 匯率\n請先打：匯率 ${cur} 0.21`);
 }
 
 async function recordExpense(ctx, st, cmd) {
-  if (cmd.curBad) fail(`不支援的幣別 ${cmd.curBad}（支援：${Object.keys(CURRENCIES).join("、")}）`);
+  if (cmd.curBad) fail(badCur(cmd.curBad));
   const cur = cmd.cur ?? st.settle;
-  if (CURRENCIES[cur] === undefined) fail(`不支援的幣別 ${cur}（支援：${Object.keys(CURRENCIES).join("、")}）`);
+  if (CURRENCIES[cur] === undefined) fail(badCur(cur));
   const a = parseAmount(cmd.amount, cur);
   if (a.error) fail(a.error);
   const rate = currencyAndRate(st, cur);
@@ -472,8 +473,8 @@ async function recordExpense(ctx, st, cmd) {
   const parts = cmd.mode ? resolveParticipants(st, cmd.mode, cmd.names) : st.inMembers.map((m) => m.id);
   if (!parts.length) fail("還沒有成員可以分攤");
   const converted = convert(a.minor, cur, rate, st.settle);
-  if (overCap(converted, st.settle)) fail("金額太大");
-  if (converted < 1) fail("換算後不到最小單位，請確認金額與匯率");
+  if (overCap(converted, st.settle)) fail(tooBig(st));
+  if (converted < 1) fail("⚠️ 換算後不到最小單位\n請確認金額與匯率");
   const seq = (await ctx.db.first("SELECT next_seq AS n FROM ledgers WHERE id=?", st.ledger.id)).n;
   const e = { seq, item: cmd.item, orig_amount: a.minor, currency: cur, rate, converted_amount: converted, payer_id: payer.id,
     participants: parts, category: cmd.category ?? guessCategory(cmd.item) };
@@ -499,20 +500,33 @@ async function editExpense(ctx, st, no, changes, participants) {
   if (changes.category) n.category = changes.category;
   if (changes.payer) n.payer_id = memberOrFail(st, changes.payer).id;
   n.converted_amount = convert(n.orig_amount, n.currency, n.rate, st.settle);   // rate frozen unless the currency changed
-  if (overCap(n.converted_amount, st.settle)) fail("金額太大");                  // covers 改 金額 and 改 幣別
-  if (n.converted_amount < 1) fail("換算後不到最小單位，請確認金額與匯率");
+  if (overCap(n.converted_amount, st.settle)) fail(tooBig(st));                  // covers 改 金額 and 改 幣別
+  if (n.converted_amount < 1) fail("⚠️ 換算後不到最小單位\n請確認金額與匯率");
   const before = snap(st, e), after = snap(st, n);
   if (JSON.stringify(before) === JSON.stringify(after)) return { replies: T(`#${no} 沒有變動`) };
   await ctx.commit(core.expenseUpdateStmts(ctx.db, st, ctx.who(), no, e, n));
-  return { replies: confirmMsg(st, n, "✏️") };
+  if (participants) {
+    // U-16: split result
+    const k = n.participants.length;
+    return { replies: T([`✏️ #${no} ${shortItem(n.item)} 改成 ${k} 人分`, `分攤：${n.participants.map(st.nameOf).join("、")}`, shareLine(st, n)].join("\n")) };
+  }
+  // U-25: edit result lists what changed
+  const lines = [`✏️ #${no} ${shortItem(n.item)} 已修改`];
+  if (e.item !== n.item) lines.push(`項目 ${shortItem(e.item)} → ${shortItem(n.item)}`);
+  if (e.currency !== n.currency) lines.push(`幣別 ${e.currency} → ${n.currency}`);
+  if (e.orig_amount !== n.orig_amount || e.currency !== n.currency) lines.push(`金額 ${R.money(e.orig_amount, e.currency)} → ${R.money(n.orig_amount, n.currency)}`);
+  if (e.payer_id !== n.payer_id) lines.push(`付款 ${st.nameOf(e.payer_id)} → ${st.nameOf(n.payer_id)}`);
+  if (e.category !== n.category) lines.push(`分類 ${e.category} → ${n.category}`);
+  if (n.currency !== st.settle) lines.push(`約 ${R.money(n.converted_amount, st.settle)}（${e.currency !== n.currency ? "用目前匯率" : "沿用原匯率"}）`);
+  return { replies: T(lines.join("\n")) };
 }
 
 async function editRepay(ctx, st, p, changes) {
   const keys = Object.keys(changes);
-  if (keys.length !== 1 || keys[0] !== "amount") fail(`#${p.seq} 是還款，只能改金額，例如 改 #${p.seq} 金額 300`);
+  if (keys.length !== 1 || keys[0] !== "amount") fail(`⚠️ #${p.seq} 是還款，只能改金額\n例如：改 #${p.seq} 金額 300`);
   const a = parseAmount(changes.amount, st.settle);
   if (a.error) fail(a.error);
-  if (overCap(a.minor, st.settle)) fail("金額太大");
+  if (overCap(a.minor, st.settle)) fail(tooBig(st));
   if (a.minor === p.amount) return { replies: T(`#${p.seq} 沒有變動`) };
   await ctx.commit(core.payUpdateStmts(ctx.db, st, ctx.who(), p, { amount: a.minor }));
   return { replies: T(`✏️ #${p.seq} 還款 ${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)} ${R.money(p.amount, st.settle)} → ${R.money(a.minor, st.settle)}`) };
@@ -520,15 +534,15 @@ async function editRepay(ctx, st, p, changes) {
 
 async function softDelete(ctx, st, no, action) {
   const f = findNo(st, no);
-  if (!f) return { replies: T(existsNo(st, no) ? `#${no} 已經刪除了` : missing(no)) };
+  if (!f) return { replies: T(existsNo(st, no) ? `⚠️ #${no} 已經刪除了` : missing(no)) };
   if (f.kind === "pay") {
     const p = f.row;
     await ctx.commit(core.payDeleteStmts(ctx.db, st, ctx.who(), p, action));
-    return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} 還款 ${st.nameOf(p.from_id)}→${st.nameOf(p.to_id)} ${R.money(p.amount, st.settle)}`) };
+    return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} 還款\n${st.nameOf(p.from_id)} → ${st.nameOf(p.to_id)} ${R.money(p.amount, st.settle)}・可在「紀錄」查到`) };
   }
   const e = f.row;
   await ctx.commit(core.expenseDeleteStmts(ctx.db, st, ctx.who(), e, action));   // full snapshot kept in 'before'
-  return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} ${shortItem(e.item)} ${R.money(e.orig_amount, e.currency)}`) };
+  return { replies: T(`🗑️ 已${action === "expense.cancel" ? "取消" : "刪除"} #${no} ${shortItem(e.item)}\n${R.money(e.orig_amount, e.currency)}・可在「紀錄」查到`) };
 }
 
 async function postback(ctx, st, cmd) {
@@ -545,7 +559,7 @@ async function postback(ctx, st, cmd) {
     }
     case "ledgerdelyes": {
       await ctx.commit([ctx.db.prep("UPDATE ledgers SET status='deleted' WHERE id=?", st.ledger.id), ctx.audit(st.ledger.id, "ledger.delete", st.ledger.name, { status: st.ledger.status }, { status: "deleted" })]);
-      return { replies: T(`🗑️ 帳本「${st.ledger.name}」已刪除，操作紀錄仍可用「紀錄」查詢。打「開帳」可以開新的一本。`) };
+      return { replies: T(`🗑️ 帳本「${st.ledger.name}」已刪除\n紀錄還是查得到\n打「開帳」開新的一本`) };
     }
     case "archiveyes": {
       if (st.ledger.status !== "active") return null;
@@ -563,16 +577,17 @@ function describe(r, st) {
   const m = (x) => R.money(x.amount, x.cur);
   switch (r.action) {
     case "expense.add": return `${r.target} ${shortItem(a.item)} ${m(a)}`;
-    case "expense.delete": case "expense.cancel": return `${r.target} ${shortItem(b.item)} ${m(b)}（原內容已留存）`;
+    case "expense.delete": case "expense.cancel": return `${r.target} ${shortItem(b.item)} ${m(b)}`;
     case "expense.edit": {
       const d = [];
-      for (const k of ["item", "amount", "cur", "rate", "payer", "category"]) if (JSON.stringify(b[k]) !== JSON.stringify(a[k])) d.push(`${k}${" "}${b[k]}→${a[k]}`);
+      const KN = { item: "項目", amount: "金額", cur: "幣別", rate: "匯率", payer: "付款", category: "分類" };
+      for (const k of ["item", "amount", "cur", "rate", "payer", "category"]) if (JSON.stringify(b[k]) !== JSON.stringify(a[k])) d.push(`${KN[k]} ${k === "amount" ? `${R.money(b[k], b.cur)}→${R.money(a[k], a.cur)}` : `${b[k]}→${a[k]}`}`);
       if (JSON.stringify(b.participants) !== JSON.stringify(a.participants)) d.push(`分攤 ${a.participants.join("、")}`);
       return `${r.target} ${d.join("，")}`;
     }
     case "settlement.add": return `${r.target} ${a.from}→${a.to} ${R.money(a.amount, st.settle)}`;
     case "settlement.edit": return `${r.target} 金額 ${R.money(b.amount, st.settle)}→${R.money(a.amount, st.settle)}`;
-    case "settlement.delete": case "settlement.cancel": return `${r.target} ${b.from}→${b.to} ${R.money(b.amount, st.settle)}（原內容已留存）`;
+    case "settlement.delete": case "settlement.cancel": return `${r.target} ${b.from}→${b.to} ${R.money(b.amount, st.settle)}`;
     case "rate.update": return `1 ${r.target} = ${b ? b.rate + "→" : ""}${a.rate}`;
     default: return r.target ?? "";
   }
@@ -582,7 +597,7 @@ async function showLog(ctx, st, filter) {
     ? await ctx.db.all(`SELECT * FROM audit_log WHERE ledger_id=? AND (action LIKE ? OR (? = 'expense' AND action = 'ledger.delete')) ORDER BY id DESC LIMIT 10`, st.ledger.id, filter + ".%", filter)
     : await ctx.db.all(`SELECT * FROM audit_log WHERE ledger_id=? ORDER BY id DESC LIMIT 10`, st.ledger.id);
   if (!rows.length) return { replies: T("還沒有紀錄") };
-  return { replies: T("🧾 最近操作\n" + rows.map((r) => `${R.taipeiTime(r.time)} ${r.actor} ${LABEL[r.action] ?? r.action} ${describe(r, st)}`).join("\n")) };
+  return { replies: T("🧾 最近操作\n" + rows.map((r) => `${R.taipeiTime(r.time)} ${r.actor}\n　${LABEL[r.action] ?? r.action} ${describe(r, st)}`).join("\n")) };
 }
 
 // ---------- read-only view used by tests / tooling ----------

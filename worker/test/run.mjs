@@ -8,7 +8,7 @@ import { HttpLineClient } from "../src/line.mjs";
 const QA = "/workspace/split-bill-qa/";
 const fixtures = JSON.parse(readFileSync(QA + "fixtures_money.json", "utf8"));
 let pass = 0, failed = 0;
-const NL = "這個群組還沒有帳本，打『開帳 名稱』開始";
+const NL = "這個群組還沒有帳本\n打「開帳 名稱」開始";
 const sections = {};
 function check(section, name, ok, detail = "") {
   (sections[section] ??= { ok: 0, bad: 0 })[ok ? "ok" : "bad"]++;
@@ -143,7 +143,7 @@ for (const c of fixtures.cases) {
     const lg = await sim.chat("小美", "紀錄");
     const lines = textOf(lg).split("\n");
     check("fixtures", `${c.id} 紀錄 after delete shows deleted ledger log, first line names it`, logs > 0 && lines[0] === "已刪除的帳本：" + sim.q("SELECT name FROM ledgers WHERE id=?", L.id)[0].name, textOf(lg));
-    check("fixtures", `${c.id} entry right below the heading is the ledger deletion (who + UTC+8 time), newest first`, /^\d\d-\d\d \d\d:\d\d \S+ 刪除帳本/.test(lines[1] ?? ""), JSON.stringify(lines.slice(0,3)));
+    check("fixtures", `${c.id} entry right below the heading is the ledger deletion (who + UTC+8 time), newest first`, /^\d\d\/\d\d \d\d:\d\d \S+$/.test(lines[1] ?? ""), JSON.stringify(lines.slice(0,3)));
     const re = await sim.chat("小明", "開帳 新帳");
     check("fixtures", `${c.id} can open a fresh ledger`, /已開帳「新帳」/.test(textOf(re)), textOf(re));
   }
@@ -226,7 +226,7 @@ for (const c of fixtures.cases) {
     ["拉麵 1500 JPY", /還沒設定 JPY 匯率/], ["刪 #999", /找不到 #999/], ["改 #999 金額 10", /找不到 #999/], ["還款 自己 100", /不能還給自己/],
     ["還款 小美 100", /不能還給自己/], ["還款 不存在的人 100", /小明、小美/], ["還款 小明 0", /大於 0/], ["拉麵 100 不含 路人", /找不到「路人」/],
     ["#1 只有 路人", /找不到「路人」/], ["拉麵 100 路人付", /找不到「路人」/], ["#1 不含 小明 小美", /不能是空的/], ["匯率 XYZ 1", /不支援/], ["改名 小明", /已經有人用/],
-    ["拉麵 1500 JPN", /不支援的幣別/], ["啤酒 600 不含 小名", /找不到「小名」。[\s\S]*目前成員：/], ["#1 只有 小名", /找不到「小名」/],
+    ["拉麵 1500 JPN", /不支援的幣別/], ["啤酒 600 不含 小名", /找不到「小名」[\s\S]*目前成員：/], ["#1 只有 小名", /找不到「小名」/],
     ["#1 只有 小明 小名", /找不到「小名」/], ["啤酒 600 不含 小明 小美", /分攤的人不能是空的/], ["#1 只有", /格式/], ["#999 不含 小明", /找不到 #999/], ["晚餐 3000 ok付", /找不到「ok」/]];
   for (const [t, re] of cases) {
     const b = counts(sim), r = await sim.chat("小美", t);
@@ -380,13 +380,13 @@ for (const state of ["never opened", "after 刪帳本"]) {
   const sim = new Sim(); await sim.chat("小明", "開帳 邊界"); await sim.chat("小美", "嗨"); await sim.chat("小明", "拉麵 100");
   for (const t of ["拉麵 99999999999", "拉麵 1,000,000,000", "拉麵 9007199254740993"]) {
     const b = counts(sim), r = await sim.chat("小明", t);
-    check("seg3", t + " -> 金額太大, no write", textOf(r) === "金額太大" && eq(b, counts(sim)), textOf(r));
+    check("seg3", t + " -> 金額太大, no write", textOf(r) === "⚠️ 金額太大\n上限 NT$100,000,000" && eq(b, counts(sim)), textOf(r));
   }
   const ok = await sim.chat("小明", "拉麵 99999999"); check("seg3", "amount under cap accepted", /✅/.test(textOf(ok)), textOf(ok));
-  const big = await sim.chat("小明", "改 #1 金額 99999999999"); check("seg3", "改 amount huge -> 金額太大", textOf(big) === "金額太大", textOf(big));
+  const big = await sim.chat("小明", "改 #1 金額 99999999999"); check("seg3", "改 amount huge -> 金額太大", textOf(big) === "⚠️ 金額太大\n上限 NT$100,000,000", textOf(big));
   for (const t of ["改 #1 金額 -5", "還款 小美 -5"]) {
     const b = counts(sim), r = await sim.chat("小明", t);
-    check("seg3", t + " -> 金額要大於 0", textOf(r) === "金額要大於 0" && eq(b, counts(sim)), textOf(r));
+    check("seg3", t + " -> 金額要大於 0", textOf(r) === "⚠️ 金額要大於 0" && eq(b, counts(sim)), textOf(r));
   }
   const ph = await sim.chat("小明", "電話 0912345678"); check("seg3", "phone number stays silent", ph.msgs.length === 0);
 }
@@ -397,25 +397,25 @@ for (const state of ["never opened", "after 刪帳本"]) {
   const sim = new Sim(); await sim.chat("小明", "開帳 上限"); await sim.chat("小美", "嗨");
   const cnt = () => sim.q("SELECT COUNT(*) c FROM expenses")[0].c + sim.q("SELECT COUNT(*) c FROM settlements")[0].c;
   let r = await sim.chat("小明", "拉麵 100000000"); check("cap", "TWD 100000000 OK", /✅/.test(textOf(r)), textOf(r));
-  let b = cnt(); r = await sim.chat("小明", "拉麵 100000001"); check("cap", "TWD 100000001 -> 金額太大, no write", textOf(r) === "金額太大" && cnt() === b, textOf(r));
-  r = await sim.chat("小明", "拉麵 999999999"); check("cap", "TWD 999999999 -> 金額太大", textOf(r) === "金額太大", textOf(r));
+  let b = cnt(); r = await sim.chat("小明", "拉麵 100000001"); check("cap", "TWD 100000001 -> 金額太大, no write", textOf(r) === "⚠️ 金額太大\n上限 NT$100,000,000" && cnt() === b, textOf(r));
+  r = await sim.chat("小明", "拉麵 999999999"); check("cap", "TWD 999999999 -> 金額太大", textOf(r) === "⚠️ 金額太大\n上限 NT$100,000,000", textOf(r));
   await sim.chat("小明", "匯率 JPY 0.21");
   r = await sim.chat("小明", "拉麵 476190476 JPY"); check("cap", "JPY 476190476 -> OK", /✅/.test(textOf(r)), textOf(r));
-  b = cnt(); r = await sim.chat("小明", "拉麵 476190479 JPY"); check("cap", "JPY 476190479 crosses cap only after conversion -> 金額太大", textOf(r) === "金額太大" && cnt() === b, textOf(r));
+  b = cnt(); r = await sim.chat("小明", "拉麵 476190479 JPY"); check("cap", "JPY 476190479 crosses cap only after conversion -> 金額太大", textOf(r) === "⚠️ 金額太大\n上限 NT$100,000,000" && cnt() === b, textOf(r));
   r = await sim.chat("小明", "拉麵 400000000 JPY"); check("cap", "JPY 400000000 = NT$84,000,000 OK", /✅/.test(textOf(r)), textOf(r));
-  r = await sim.chat("小明", "改 #1 金額 100000001"); check("cap", "改 金額 100000001 -> 金額太大", textOf(r) === "金額太大" && sim.q("SELECT orig_amount a FROM expenses WHERE seq=1")[0].a === 100000000, textOf(r));
+  r = await sim.chat("小明", "改 #1 金額 100000001"); check("cap", "改 金額 100000001 -> 金額太大", textOf(r) === "⚠️ 金額太大\n上限 NT$100,000,000" && sim.q("SELECT orig_amount a FROM expenses WHERE seq=1")[0].a === 100000000, textOf(r));
   r = await sim.chat("小明", "改 #1 金額 100000000"); check("cap", "改 金額 100000000 OK", /沒有變動|✏️/.test(textOf(r)), textOf(r));
   await sim.chat("小明", "匯率 USD 32.5");
-  r = await sim.chat("小明", "改 #3 幣別 USD"); check("cap", "改 幣別 pushing converted over cap -> 金額太大", textOf(r) === "金額太大" && sim.q("SELECT currency c FROM expenses WHERE seq=3")[0].c === "JPY", textOf(r));
+  r = await sim.chat("小明", "改 #3 幣別 USD"); check("cap", "改 幣別 pushing converted over cap -> 金額太大", textOf(r) === "⚠️ 金額太大\n上限 NT$100,000,000" && sim.q("SELECT currency c FROM expenses WHERE seq=3")[0].c === "JPY", textOf(r));
   r = await sim.chat("小明", "拉麵 1000 JPY"); const j = sim.q("SELECT MAX(seq) s FROM expenses")[0].s; r = await sim.chat("小明", "改 #" + j + " 幣別 USD"); check("cap", "改 幣別 under cap OK", /✏️/.test(textOf(r)), textOf(r));
-  b = cnt(); r = await sim.chat("小美", "還款 小明 100000001"); check("cap", "還款 100000001 -> 金額太大", textOf(r) === "金額太大" && cnt() === b, textOf(r));
+  b = cnt(); r = await sim.chat("小美", "還款 小明 100000001"); check("cap", "還款 100000001 -> 金額太大", textOf(r) === "⚠️ 金額太大\n上限 NT$100,000,000" && cnt() === b, textOf(r));
   r = await sim.chat("小美", "還款 小明 100000000"); check("cap", "還款 100000000 OK", /💵/.test(textOf(r)), textOf(r));
   const pno = sim.q("SELECT seq FROM settlements")[0].seq;
-  r = await sim.chat("小美", "改 #" + pno + " 金額 100000001"); check("cap", "改 repayment 100000001 -> 金額太大", textOf(r) === "金額太大" && sim.q("SELECT amount FROM settlements")[0].amount === 100000000, textOf(r));
+  r = await sim.chat("小美", "改 #" + pno + " 金額 100000001"); check("cap", "改 repayment 100000001 -> 金額太大", textOf(r) === "⚠️ 金額太大\n上限 NT$100,000,000" && sim.q("SELECT amount FROM settlements")[0].amount === 100000000, textOf(r));
   r = await sim.chat("小明", "拉麵 999999999 KRW"); check("cap", "foreign without rate -> set rate first", /還沒設定 KRW 匯率/.test(textOf(r)), textOf(r));
-  r = await sim.chat("小明", "拉麵 99999999999999999999 KRW"); check("cap", "absurdly long without rate -> 金額太大", textOf(r) === "金額太大", textOf(r));
-  r = await sim.chat("小明", "拉麵 9007199254740993"); check("cap", "beyond safe integer -> 金額太大", textOf(r) === "金額太大", textOf(r));
-  r = await sim.chat("小明", "拉麵 0"); check("cap", "zero -> 金額要大於 0", textOf(r) === "金額要大於 0", textOf(r));
+  r = await sim.chat("小明", "拉麵 99999999999999999999 KRW"); check("cap", "absurdly long without rate -> 金額太大", textOf(r) === "⚠️ 金額太大\n上限 NT$100,000,000", textOf(r));
+  r = await sim.chat("小明", "拉麵 9007199254740993"); check("cap", "beyond safe integer -> 金額太大", textOf(r) === "⚠️ 金額太大\n上限 NT$100,000,000", textOf(r));
+  r = await sim.chat("小明", "拉麵 0"); check("cap", "zero -> 金額要大於 0", textOf(r) === "⚠️ 金額要大於 0", textOf(r));
 }
 // ---------- 紀錄 after ledger deletion ----------
 {
@@ -426,9 +426,9 @@ for (const state of ["never opened", "after 刪帳本"]) {
   const lg = textOf(await sim.chat("小明", "紀錄")), lines = lg.split("\n");
   check("dellog", "first line 已刪除的帳本：北海道", lines[0] === "已刪除的帳本：北海道", lg);
   const del = sim.q("SELECT actor, time FROM audit_log WHERE action='ledger.delete'")[0];
-  const want = new Date(Date.parse(del.time) + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ");
-  check("dellog", "entry right below heading = deletion by 小美 at UTC+8 time", (lines[1] ?? "").startsWith(want + " 小美 刪除帳本 北海道"), JSON.stringify(lines.slice(0,3)) + " | want " + want + " 小美");
-  check("dellog", "newest first: entries descend in time, max 10", lines.length - 1 <= 10 && lines.slice(1).every((l, i, arr) => i === 0 || arr[i-1].slice(0, 11) >= l.slice(0, 11)), lg);
+  const want = new Date(Date.parse(del.time) + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ").replace("-", "/");
+  check("dellog", "entry right below heading = deletion by 小美 at UTC+8 time", (lines[1] ?? "") === want + " 小美" && (lines[2] ?? "") === "　刪除帳本 北海道", JSON.stringify(lines.slice(0,3)) + " | want " + want + " 小美");
+  check("dellog", "newest first: entries descend in time, max 10", (lines.length - 1) / 2 <= 10 && lines.slice(1).filter((_, i) => i % 2 === 0).every((l, i, arr) => i === 0 || arr[i-1].slice(0, 11) >= l.slice(0, 11)), lg);
   const f = textOf(await sim.chat("小明", "紀錄 支出")); check("dellog", "紀錄 支出 on deleted ledger also headed", f.startsWith("已刪除的帳本：北海道"), f);
   r = await sim.chat("小明", "看帳"); check("dellog", "看帳 still no-ledger reply", textOf(r) === NL, textOf(r));
   await sim.chat("小明", "開帳 第二本"); await sim.chat("小明", "咖啡 50");
@@ -451,9 +451,9 @@ for (const state of ["never opened", "after 刪帳本"]) {
   const total = sim.q("SELECT COUNT(*) c FROM audit_log WHERE ledger_id=?", lid.id)[0].c;
   check("probe4", "ledger deleted and has more than 10 audited operations (" + total + ")", lid.status === "deleted" && total > 10);
   const lines = textOf(await sim.chat("小美", "紀錄")).split("\n");
-  const entries = lines.slice(1);
+  const entries = []; for (let i = 1; i < lines.length; i += 2) entries.push(lines[i] + "\n" + (lines[i + 1] ?? ""));
   check("probe4", "line 1 is 已刪除的帳本：北海道", lines[0] === "已刪除的帳本：北海道", lines[0]);
-  check("probe4", "line 2 is the deletion entry", /小明 刪除帳本 北海道$/.test(lines[1] ?? ""), lines[1]);
+  check("probe4", "line 2 is the deletion entry", /小明$/.test(lines[1] ?? "") && lines[2] === "　刪除帳本 北海道", lines[1] + " / " + lines[2]);
   check("probe4", "exactly 10 entries", entries.length === 10, String(entries.length));
   const ids = sim.q("SELECT id FROM audit_log WHERE ledger_id=? ORDER BY id DESC LIMIT 10", lid.id).map((x) => x.id);
   const all = sim.q("SELECT id, action, target FROM audit_log WHERE ledger_id=? ORDER BY id DESC", lid.id);
