@@ -186,6 +186,8 @@ function splitLabel(d) {
   return `${n} 人平分・每人 ${money(base, cur)}（${esc(extra.join("、"))} ${money(base + 1, cur)}）`;
 }
 
+// candidate 7 / W-09: the split row shows 「4 人平分・每人 750」, without the currency symbol.
+const splitSub = (d) => splitLabel(d).replace(/(NT\$|US\$|HK\$|CN¥|¥|₩|€|฿|[A-Z]{3} )/g, "");
 // ---------- date picker (candidate 7 states.html ?p=date) ----------
 const twParts = (iso) => { const d = new Date(Date.parse(iso) + 8 * 3600e3); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), hh: String(d.getUTCHours()).padStart(2, "0"), mm: String(d.getUTCMinutes()).padStart(2, "0") }; };
 const twIso = (y, m, d, hh, mm) => new Date(`${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}T${hh}:${mm}:00+08:00`).toISOString();
@@ -241,7 +243,7 @@ function form(e) {
   ${edit ? "" : `<p class="hint" id="hint1">${SVG(`<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.1"/>`, 16)}也可以直接打：拉麵 4500 日圓 小明付</p><div class="err" id="quickErr">${esc(state.quickErr ?? "")}</div>`}
   <h2>分類</h2><div class="cats">${CATS.map((c) => `<button data-category="${c}" class="${d.category === c ? "on" : ""}" ${ro ? "disabled" : ""}>${SVG(CAT_ICON[c], 24)}<small>${c}</small></button>`).join("")}</div>
   <section class="card"><div class="payerfld" role="group" aria-label="誰付的"><span>誰付的</span><div class="pp">${L.in_members.map((m, i) => `<button type="button" data-payer="${m.id}" class="${m.id === d.payer_id ? "on" : ""}" aria-pressed="${m.id === d.payer_id}" ${ro ? "disabled" : ""}><span class="avatar pav">${esc([...m.name][0] ?? "")}</span>${esc(m.name)}</button>`).join("")}</div></div>
-  <button class="row" data-act="split" ${ro ? "disabled" : ""}><span>怎麼分</span><span>${splitLabel(d)}</span></button>
+  <button class="row daterow splitrow" data-act="split" ${ro ? "disabled" : ""}><span class="dleft">${SVG('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>')}<span class="dtext"><b>怎麼分</b><small class="sub" id="splitSub">${splitSub(d)}</small></span></span>${SVG('<path d="M9 6l6 6-6 6"/>')}</button>
   ${dateRow(d, ro)}</section>
   ${edit ? `<p class="sub">${esc(e.recorder)} ${md(e.created_at)} ${hm(e.created_at)} 記・來自 ${e.source === "web" ? "網頁" : "LINE 聊天室"}・<button class="ghost" data-go="log">看更動紀錄</button></p>` : ""}
   ${ro ? "" : `<div style="height:80px"></div><div class="savebar"><button class="primary" data-act="save" ${d.amount && !(Date.parse(d.spent_at) > Date.now() + 60000) ? "" : "disabled"}>${edit ? "儲存修改" : "儲存"}</button></div>`}`;
@@ -443,7 +445,7 @@ document.addEventListener("input", async (ev) => {
   if ((ev.target.id === "dateHour" || ev.target.id === "dateMin") && state.datePick) { const p = state.datePick; readTime(p); const future = Date.parse(twIso(p.y, p.m, p.d, p.hh, p.mm)) > Date.now() + 60000; const el = $("dateSheetErr"); el.textContent = future ? "日期不能是未來" : "可以選今天或過去的日期來補記"; el.className = future ? "hint err" : "hint"; return; }
   if (ev.target.id === "q") { state.filter.q = ev.target.value; clearTimeout(qt); qt = setTimeout(async () => { const pos = ev.target.selectionStart; await render(); const q = $("q"); q.focus(); q.setSelectionRange(pos, pos); }, 250); }
   if (ev.target.id === "amount") { const btn = document.querySelector("[data-act=save]"); if (btn) btn.disabled = !ev.target.value.trim();
-    const lab = document.querySelector("[data-act=split] span:last-child"); if (lab && state.form) { state.form.amount = ev.target.value.trim(); lab.textContent = splitLabel(state.form); } }
+    const lab = $("splitSub"); if (lab && state.form) { state.form.amount = ev.target.value.trim(); lab.textContent = splitSub(state.form); } }
   if (ev.target.id === "item" && page === "add") {
     clearTimeout(qt);
     const text = ev.target.value;
