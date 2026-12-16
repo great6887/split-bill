@@ -1,8 +1,8 @@
 // Text -> command. Returns null (plain chat: stay silent), or {type:'error', msg}, or a command object.
 import { CURRENCIES } from "./money.mjs";
 
-const EXACT = { 看帳: "ledger", 結算: "settle", 說明: "help", 結清: "close" };
-const COMMAND_WORDS = new Set(["刪帳本", "開帳", "看帳", "結算", "還款", "刪", "改", "紀錄", "匯率", "說明", "結清", "改名", "加人", "移除"]);
+const EXACT = { 看帳: "ledger", 結算: "settle", 說明: "help", 結清: "close", 帳本列表: "books" };
+const COMMAND_WORDS = new Set(["刪帳本", "開帳", "看帳", "結算", "還款", "刪", "改", "紀錄", "匯率", "說明", "結清", "改名", "加人", "移除", "帳本列表"]);
 // Chat that has the "word number" shape but is obviously not an expense.
 const STOP_PREFIX = /^(我等|等等|等|到了|明天|今天|昨天|後天|還要|還有|哈|好|第)/;
 const STOP_SUFFIX = /(號|樓|房間|房號|電話|座位|集合|訂位)$/;

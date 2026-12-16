@@ -113,6 +113,11 @@ async function route(ctx) {
   else return null;
 
   let ledger = await db.first("SELECT * FROM ledgers WHERE group_id=? AND status!='deleted' ORDER BY id DESC LIMIT 1", groupKey);
+  if (cmd?.type === "books") {
+    if (await ctx.seen()) return null;
+    await ctx.commit([]);
+    return listBooks(ctx, groupKey);
+  }
   if (!ledger || (ledger.status === "archived" && cmd?.type === "open")) {
     if (cmd?.type === "open") return guarded(ctx, () => openLedger(ctx, groupKey, cmd));
     // Spec 4.10: after a ledger is deleted its log stays readable. 紀錄 shows the most recently deleted ledger.
@@ -179,6 +184,20 @@ async function quietJoin(ctx, ledger) {
     } catch { /* name/user race: re-read and retry */ }
   }
   return db.first("SELECT * FROM members WHERE ledger_id=? AND line_user_id=?", ledger.id, uid);
+}
+
+const STATUS_TEXT = { active: "進行中", archived: "已結清", deleted: "已刪除" };
+const taipeiDate = (iso) => { const d = new Date(Date.parse(iso) + 8 * 3600e3).toISOString(); return `${d.slice(5, 7)}/${d.slice(8, 10)}`; };
+async function groupBooks(ctx, groupKey) {
+  return ctx.db.all("SELECT id, name, status, created_at FROM ledgers WHERE group_id=? ORDER BY id", groupKey);
+}
+async function listBooks(ctx, groupKey) {
+  const books = await groupBooks(ctx, groupKey);
+  if (!books.length) return { replies: T("這個群組還沒有帳本，打「開帳 名稱」開始") };
+  const lines = [`📚 帳本列表（${books.length} 本）`];
+  books.forEach((b, i) => lines.push(`第${i + 1}本 ${b.name}`, `　${STATUS_TEXT[b.status]}・${taipeiDate(b.created_at)} 開帳`));
+  lines.push("看某一本：看帳 第2本");
+  return { replies: T(lines.join("\n")) };
 }
 
 // ---------- commands ----------
