@@ -14,14 +14,14 @@ export const HELP = [
   "還款 小明 500　　匯率 JPY 0.21",
   "改 #12 金額 1800（可改 金額／幣別／項目／分類／付款）",
   "刪 #12　　改名 新名字　　加人 小華　　移除 小華",
-  "開帳 北海道 [JPY]　　結清（封存並退群）",
+  "開帳 北海道 [JPY]　　結清（封存）",
 ].join("\n");
 
 export const HELP_1ON1 = "我是群組分帳機器人。請把我邀進旅行或聚餐的群組，在群組輸入「開帳」開始。\n\n" + HELP;
 
-export function confirmTemplate(msg, yesData, noData = "act=noop") {
+export function confirmTemplate(msg, yesData, noData = "act=noop", yesLabel = "確定") {
   return { type: "template", altText: msg, template: { type: "confirm", text: msg.slice(0, 240), actions: [
-    { type: "postback", label: "確定", data: yesData }, { type: "postback", label: "取消", data: noData } ] } };
+    { type: "postback", label: yesLabel, data: yesData }, { type: "postback", label: "取消", data: noData } ] } };
 }
 
 // p: { no, item, names[], share, settleCur }

@@ -302,7 +302,7 @@ for (const c of fixtures.cases) {
   let threw2 = false; try { sim.env.DB.raw.exec("DELETE FROM audit_log"); } catch { threw2 = true; }
   check("behaviour", "audit_log append-only (UPDATE/DELETE blocked)", threw && threw2);
   const cl = await sim.chat("小明", "結清"); const ar = await sim.press("小明", "act=archiveyes");
-  check("behaviour", "結清: confirm, then archive + leave via API", cl.msgs[0].type === "template" && sim.leaves.length === 1 && /已封存/.test(textOf(ar)));
+  check("behaviour", "結清: confirm, then archive, bot stays in the group (no leave)", cl.msgs[0].type === "template" && sim.leaves.length === 0 && /已封存/.test(textOf(ar)) && !/退出/.test(textOf(ar) + textOf(cl)));
   check("behaviour", "archived: writes refused, 看帳 still works", /唯讀/.test(textOf(await sim.chat("小明", "拉麵 1"))) && /總花費/.test(textOf(await sim.chat("小明", "看帳"))));
 }
 {

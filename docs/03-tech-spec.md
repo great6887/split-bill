@@ -52,7 +52,7 @@
 
 13 項是 02 的對照表算法：R-SEC-16 是測試計畫不算；R-UI-01 和 R-UI-02 合算一項。
 
-### - [ ] T-01 結清不退出群組（R-LED-09、R-LED-12）
+### - [x] T-01 結清不退出群組（R-LED-09、R-LED-12）
 
 - 檔案：`service.mjs` 的 `postback`，結清確認後那一行 `after: () => ctx.line.leave(ctx.src)` 刪掉；回覆文字照 U-08，不寫「我先退出群組」。
 - `line.mjs` 的 `leave` 不再被呼叫。先保留函式不刪，避免動到測試用的假 LINE client；若測試沒有用到就一起刪。

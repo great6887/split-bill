@@ -286,8 +286,8 @@ async function run(ctx, ledger, cmd) {
     case "log": return showLog(ctx, st, cmd.filter);
     case "close": {
       const n = report(st).transfers.length;
-      const msg = n ? `還有 ${n} 筆轉帳沒結清（打「結算」查看）。仍要封存帳本並讓我退出群組嗎？` : "全部結清了。要封存帳本並讓我退出群組嗎？";
-      return { replies: R.confirmTemplate(msg, "act=archiveyes") };
+      const msg = `${n ? `還有 ${n} 筆轉帳沒結清` : "全部結清了"}\n仍要封存「${ledger.name}」嗎？\n封存後只能看，不能記帳`;
+      return { replies: R.confirmTemplate(msg, "act=archiveyes", "act=noop", "封存") };
     }
 
     case "rename": {
@@ -463,7 +463,7 @@ async function postback(ctx, st, cmd) {
     case "archiveyes": {
       if (st.ledger.status !== "active") return null;
       await ctx.commit(core.archiveStmts(ctx.db, st, ctx.who()));
-      return { replies: T(`📦 「${st.ledger.name}」已封存（唯讀，紀錄仍可查）。我先退出群組，謝謝大家！`), after: () => ctx.line.leave(ctx.src) };
+      return { replies: T(`📦「${st.ledger.name}」已封存\n還是可以看帳、結算、紀錄\n打「開帳」開新的一本`) };
     }
     default: return null;
   }
