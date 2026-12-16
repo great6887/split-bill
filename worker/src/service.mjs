@@ -444,7 +444,7 @@ async function recordExpense(ctx, st, cmd) {
   if (converted < 1) fail("換算後不到最小單位，請確認金額與匯率");
   const seq = (await ctx.db.first("SELECT next_seq AS n FROM ledgers WHERE id=?", st.ledger.id)).n;
   const e = { seq, item: cmd.item, orig_amount: a.minor, currency: cur, rate, converted_amount: converted, payer_id: payer.id,
-    participants: parts, category: guessCategory(cmd.item) };
+    participants: parts, category: cmd.category ?? guessCategory(cmd.item) };
   await ctx.commit(core.expenseInsertStmts(ctx.db, st, ctx.who(), e));
   return { replies: confirmMsg(st, e) };
 }
