@@ -66,18 +66,23 @@ function shareText(st) {
   return per;
 }
 
-// U-R5 over the whole ledger: group people by their total share.
-function shareNote(st) {
+// U-R5 over the whole ledger: group people by their total share, largest
+// group first. Structured form lets the web card render one person per line
+// (name + amount never split across lines) instead of parsing the text note.
+function shareGroups(st) {
   const per = shareText(st);
   const people = st.members.filter((m) => per.has(m.id));
-  if (!people.length) return "平均分攤";
   const groups = new Map();
   for (const m of people) { const v = per.get(m.id); (groups.get(v) ?? groups.set(v, []).get(v)).push(m.display_name); }
-  if (groups.size === 1) return "平均分攤";
-  const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || a[0] - b[0]);
-  const [baseV] = sorted[0];
-  const rest = sorted.slice(1).map(([v, names]) => `${names.join("、")} ${money(v, st.settle)}`);
-  return `每人 ${money(baseV, st.settle)}（${rest.join("、")}）`;
+  return [...groups.entries()]
+    .sort((a, b) => b[1].length - a[1].length || a[0] - b[0])
+    .map(([amount, names]) => ({ amount, names }));
+}
+function shareNote(st) {
+  const sorted = shareGroups(st);
+  if (sorted.length <= 1) return "平均分攤";
+  const rest = sorted.slice(1).map((g) => `${g.names.join("、")} ${money(g.amount, st.settle)}`);
+  return `每人 ${money(sorted[0].amount, st.settle)}（${rest.join("、")}）`;
 }
 
 // ---------- settlement rows ----------
@@ -160,8 +165,13 @@ const bumpSeq = (db, L) => db.prep("UPDATE ledgers SET next_seq=next_seq+1 WHERE
 
 // ---------- views ----------
 function entryView(st, e) {
+  const shareMap = splitEqual(e.converted_amount, e.participants, e.payer_id);
+  const inParts = new Set(e.participants);
+  const excluded = st.inMembers.filter((m) => !inParts.has(m.id)).map((m) => ({ id: m.id, name: m.display_name }));
   return { no: e.seq, kind: "expense", item: e.item, amount: e.orig_amount, currency: e.currency, rate: e.rate, converted: e.converted_amount,
     payer_id: e.payer_id, payer: st.nameOf(e.payer_id), participants: e.participants, participant_names: e.participants.map(st.nameOf),
+    shares: e.participants.map((id) => ({ id, name: st.nameOf(id), amount: shareMap.get(id) })),
+    excluded, split_all: excluded.length === 0,
     category: e.category, spent_at: e.spent_at, recorder: st.nameOf(e.recorder_id), created_at: e.created_at, updated_at: e.updated_at,
     source_note: null };
 }
@@ -187,12 +197,18 @@ async function getLedger(db, st, me) {
   const rows = settleRows(st, rep);
   const oweTo = rows.filter((r) => !r.done && r.from === me.id).length;
   const creditors = rep.transfers.filter((t) => t.from === me.id);
-  const debtors = rep.transfers.filter((t) => t.from === me.id);
+  const debtors = rep.transfers.filter((t) => t.to === me.id);
   let state = mine.net > 0 ? "receive" : mine.net < 0 ? "pay" : "settled";
   const recovered = mine.net > 0 ? Math.max(0, mine.in - mine.out) : 0;
   const shares = [...shareText(st).values()];
   const entries = [...st.live.map((e) => ({ t: e.spent_at, seq: e.seq, v: entryView(st, e) })), ...st.settlements.map((p) => ({ t: p.spent_at, seq: p.seq, v: payView(st, p) }))]
     .sort((a, b) => b.t.localeCompare(a.t) || b.seq - a.seq);
+  const counts = new Map(st.members.map((m) => [m.id, { paid_count: 0, share_count: 0, repay_count: 0 }]));
+  for (const e of st.live) {
+    if (counts.has(e.payer_id)) counts.get(e.payer_id).paid_count++;
+    for (const id of e.participants) if (counts.has(id)) counts.get(id).share_count++;
+  }
+  for (const p of st.settlements) for (const id of new Set([p.from_id, p.to_id])) if (counts.has(id)) counts.get(id).repay_count++;
   return {
     ledger: { name: st.ledger.name, settle: st.settle, status: st.ledger.status, token: st.ledger.web_token },
     me: { id: me.id, name: me.display_name },
@@ -203,10 +219,11 @@ async function getLedger(db, st, me) {
       owe_count: oweTo, creditors: creditors.map((t) => st.nameOf(t.to)), debtors: debtors.map((t) => st.nameOf(t.from)),
     },
     total: rep.total, count: st.live.length, people: st.members.length,
-    share_note: shareNote(st),
+    share_note: shareNote(st), share_groups: shareGroups(st),
     per_person: st.members.map((m) => ({ id: m.id, name: m.display_name, share: shareText(st).get(m.id) ?? 0 })),
     categories: largestRemainder(rep.byCategory, rep.total),
-    members: st.members.map((m) => ({ id: m.id, name: m.display_name, status: m.status, net: rep.rows.get(m.id).net, paid: rep.rows.get(m.id).paid, owed: rep.rows.get(m.id).owed })),
+    members: st.members.map((m) => { const r = rep.rows.get(m.id); return { id: m.id, name: m.display_name, status: m.status, net: r.net, paid: r.paid, owed: r.owed,
+      repaid_out: r.out, received_in: r.in, ...counts.get(m.id) }; }),
     in_members: st.inMembers.map((m) => ({ id: m.id, name: m.display_name })),
     recent: entries.slice(0, 3).map((x) => x.v),
     entry_count: entries.length,
@@ -377,9 +394,20 @@ async function repay(db, st, me, body, now) {
   writeGuard(st, me);
   const rep = report(st);
   const rows = settleRows(st, rep);
-  const row = rows.find((r) => r.key === body.key);
+  // Any in-ledger member may register a repayment for others （代登記）;
+  // from/to may be given explicitly instead of (or checked against) the row key.
+  let key = body.key;
+  if (body.from_id != null || body.to_id != null) {
+    const from = st.members.find((m) => m.id === Number(body.from_id));
+    const to = st.members.find((m) => m.id === Number(body.to_id));
+    if (!from || !to) bad("付款人或收款人不在這本帳裡", 400);
+    if (from.id === to.id) bad("付款人和收款人不能是同一個人", 400);
+    const k = `${from.id}:${to.id}`;
+    if (key && key !== k) bad("清單已更新", 409, { stale: true });
+    key = k;
+  }
+  const row = rows.find((r) => r.key === key);
   if (!row || row.done || row.owed <= 0) bad("這一列已經還清了", 409, { stale: true });
-  if (row.from !== me.id && row.to !== me.id) bad("只有這一列的兩個人可以標記", 403);
   if (body.seen_owed == null || body.seen_owed === "" || !Number.isFinite(Number(body.seen_owed))) bad("請重新打開確認框再送出", 400, { stale: true, owed: row.owed });
   if (Number(body.seen_owed) !== row.owed) bad("清單已更新", 409, { stale: true, owed: row.owed });
   const amount = body.amount == null || body.amount === "" ? row.owed : amountOf(body.amount, st.settle);
@@ -400,18 +428,73 @@ async function close(db, st, me, now) {
   return { ok: true };
 }
 
+// Same rules as chat 加人: manual member (no LINE binding); a left member with
+// the same name comes back instead of a duplicate row.
+async function addMember(db, st, me, body, now) {
+  writeGuard(st, me);
+  const name = String(body.name ?? "").replace(/\s+/g, "").slice(0, 20);
+  if (!name) bad("請填名字");
+  const ex = st.members.find((m) => m.display_name === name);
+  if (ex?.status === "in") bad(`「${name}」已經是成員了`, 409);
+  const who = whoOf(st, me, now);
+  try {
+    if (ex) {
+      await db.batch([
+        db.prep("UPDATE members SET status='in' WHERE id=?", ex.id),
+        core.auditStmt(db, who, "member.add", ex.display_name, { status: "left" }, { status: "in" }),
+      ]);
+      return { name: ex.display_name, readded: true };
+    }
+    await db.batch([
+      db.prep("INSERT INTO members(ledger_id,line_user_id,display_name,status,join_order,joined_at) VALUES(?,NULL,?, 'in', (SELECT COALESCE(MAX(join_order),0)+1 FROM members WHERE ledger_id=?), ?)",
+        st.ledger.id, name, st.ledger.id, now),
+      core.auditStmt(db, who, "member.add", name, null, { name, manual: true }),
+    ]);
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e?.message ?? e))) bad(`「${name}」已經是成員了`, 409);
+    throw e;
+  }
+  return { name };
+}
+
+// Same rule as chat 開帳: one active ledger per group — the current book must
+// be 結清 (archived) or deleted before a new one can open.
+async function newBook(db, st, me, body, now) {
+  if (me.status === "left") bad(`${me.display_name}已經不在這本帳裡`, 403);
+  const active = await db.first("SELECT * FROM ledgers WHERE group_id=? AND status='active'", st.ledger.group_id);
+  if (active) bad(`已經有帳本「${active.name}」，結清後才能開新帳本`, 409);
+  const name = String(body.name ?? "").trim().replace(/\s+/g, " ") || "分帳";
+  if (["支出", "還款", "成員"].includes(name)) bad(`「${name}」是紀錄的篩選詞，請換一個帳本名稱`);
+  const cur = String(body.currency ?? "TWD").toUpperCase();
+  if (CURRENCIES[cur] === undefined) bad(`不支援的幣別 ${cur}（支援：${Object.keys(CURRENCIES).join("、")}）`);
+  const token = newToken();
+  try {
+    await db.batch([
+      db.prep("INSERT INTO ledgers(group_id,name,settle_currency,status,created_at,web_token) VALUES(?,?,?, 'active', ?, ?)",
+        st.ledger.group_id, name, cur, now, token),
+      db.prep("INSERT INTO members(ledger_id,line_user_id,display_name,status,join_order,joined_at) SELECT id,?,?, 'in', 1, ? FROM ledgers WHERE web_token=?",
+        me.line_user_id, me.display_name, now, token),
+      db.prep("INSERT INTO audit_log(ledger_id,time,actor,actor_user_id,action,target,before_json,after_json,source) SELECT id,?,?,?,?,?,?,?, 'web' FROM ledgers WHERE web_token=?",
+        now, me.display_name, me.line_user_id ?? null, "ledger.create", name, null, JSON.stringify({ name, settle_currency: cur }), token),
+    ]);
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e?.message ?? e))) bad("已經有進行中的帳本，結清後才能開新帳本", 409);
+    throw e;
+  }
+  return { token, name, settle: cur };
+}
+
 async function books(db, st, me) {
   const rows = await db.all("SELECT * FROM ledgers WHERE group_id=? ORDER BY id DESC", st.ledger.group_id);
-  const out = [];
-  for (const l of rows) {
+  const out = (await Promise.all(rows.map(async (l) => {
     const m = await db.first("SELECT * FROM members WHERE ledger_id=? AND line_user_id=?", l.id, me.line_user_id);
-    if (!m) continue;
+    if (!m) return null;
     if (!l.web_token) { l.web_token = newToken(); await db.prep("UPDATE ledgers SET web_token=? WHERE id=?", l.web_token, l.id).run(); }
     const s = await load(db, l);
     const rep = report(s);
-    out.push({ token: l.web_token, name: l.name, status: l.status, people: s.members.length, count: s.live.length, total: rep.total,
-      date: l.created_at, net: rep.rows.get(m.id)?.net ?? 0, current: l.id === st.ledger.id, member_status: m.status });
-  }
+    return { token: l.web_token, name: l.name, status: l.status, people: s.members.length, count: s.live.length, total: rep.total,
+      date: l.created_at, net: rep.rows.get(m.id)?.net ?? 0, current: l.id === st.ledger.id, member_status: m.status };
+  }))).filter(Boolean);
   return { books: out, settle: st.settle };
 }
 
@@ -440,10 +523,15 @@ export async function handleApi(request, env, url) {
   const now = (env.clock?.() ?? new Date()).toISOString();
   try {
     const auth = request.headers.get("authorization") ?? "";
-    const uid = await verifyIdToken(env, auth.startsWith("Bearer ") ? auth.slice(7) : "");
-    if (!uid) return json({ error: "請重新登入" }, 401);
     const token = url.searchParams.get("l") ?? "";
-    const ledger = token ? await db.first("SELECT * FROM ledgers WHERE web_token=?", token) : null;
+    // Verify (a LINE round-trip) and the ledger lookup run in parallel, but
+    // the error order is unchanged: 401 before 403, and a bad token learns
+    // nothing about whether the ledger exists.
+    const [uid, ledger] = await Promise.all([
+      verifyIdToken(env, auth.startsWith("Bearer ") ? auth.slice(7) : ""),
+      token ? db.first("SELECT * FROM ledgers WHERE web_token=?", token) : null,
+    ]);
+    if (!uid) return json({ error: "請重新登入" }, 401);
     if (!ledger) return json({ error: NOT_YOURS[0], lines: NOT_YOURS }, 403);
     const st = await load(db, ledger);
     const me = st.members.find((m) => m.line_user_id && m.line_user_id === uid);
@@ -463,7 +551,9 @@ export async function handleApi(request, env, url) {
     if (path === "/settle" && m === "GET") return json(await getSettle(db, st, me, url, env));
     if (path === "/repay" && m === "POST") return json(await repay(db, st, me, body, now));
     if (path === "/close" && m === "POST") return json(await close(db, st, me, now));
+    if (path === "/members" && m === "POST") return json(await addMember(db, st, me, body, now));
     if (path === "/books" && m === "GET") return json(await books(db, st, me));
+    if (path === "/books" && m === "POST") return json(await newBook(db, st, me, body, now));
     if (path === "/log" && m === "GET") return json(await log(db, st, url));
     return json({ error: "not found" }, 404);
   } catch (e) {

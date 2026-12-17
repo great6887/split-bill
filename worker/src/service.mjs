@@ -109,6 +109,24 @@ async function route(ctx) {
   if (src.type !== "group" && src.type !== "room") return null;
   const groupKey = src.groupId ?? src.roomId;
 
+  // Someone left (or was removed from) the LINE group: mark them left in every
+  // non-deleted ledger of this group, so web write access ends too. No reply.
+  if (event.type === "memberLeft") {
+    if (await ctx.seen()) return null;
+    const stmts = [];
+    for (const m of event.left?.members ?? []) {
+      if (!m.userId) continue;
+      const rows = await db.all("SELECT mem.id, mem.display_name, mem.ledger_id FROM members mem JOIN ledgers l ON l.id=mem.ledger_id WHERE l.group_id=? AND l.status!='deleted' AND mem.line_user_id=? AND mem.status='in'", groupKey, m.userId);
+      for (const r of rows) {
+        stmts.push(db.prep("UPDATE members SET status='left' WHERE id=? AND status='in'", r.id));
+        stmts.push(core.auditStmt(db, { ledgerId: r.ledger_id, now: ctx.now, actor: r.display_name, actorUserId: m.userId, source: "chat" },
+          "member.remove", r.display_name, { status: "in" }, { status: "left", via: "memberLeft" }));
+      }
+    }
+    await ctx.commit(stmts);
+    return null;
+  }
+
   let cmd = null;
   const isText = event.type === "message" && event.message?.type === "text";
   if (isText) { cmd = parse(event.message.text, event.message.mention); ctx.mention = event.message.mention; }
@@ -166,6 +184,12 @@ async function route(ctx) {
   if (await ctx.seen()) return null;                       // duplicate / redelivered event
   if (!ctx.me && !WRITE_FREE.has(cmd.type)) return null;   // cannot attribute the action
   if (ledger.status === "archived" && !WRITE_FREE.has(cmd.type)) return { replies: T("⚠️ 這本帳已封存（唯讀）\n打「開帳」開新的一本") };
+  // Buttons carry the ledger id they were issued for. A card from an old ledger
+  // (or from before this binding existed) must not act on the current ledger.
+  if (cmd.type === "postback" && cmd.act !== "noop" && cmd.lid !== ledger.id) {
+    await ctx.commit([]);
+    return { replies: T("⚠️ 這是舊帳本的按鈕\n請重新打指令，不要按舊卡片") };
+  }
   const out = await guarded(ctx, async () => {
     for (let attempt = 0; ; attempt++) {
       try { return await run(ctx, ledger, cmd); }
@@ -304,23 +328,25 @@ async function run(ctx, ledger, cmd) {
       const f = findNo(st, cmd.no) ?? fail(missing(cmd.no));
       const what = f.kind === "expense" ? `確定要刪除 #${cmd.no} ${shortItem(f.row.item)}？\n${R.money(f.row.orig_amount, f.row.currency)}・${st.nameOf(f.row.payer_id)}付`
         : `確定要刪除 #${cmd.no} 還款？\n${st.nameOf(f.row.from_id)} → ${st.nameOf(f.row.to_id)} ${R.money(f.row.amount, st.settle)}`;
-      return { replies: R.confirmTemplate(what, `act=delyes&no=${cmd.no}`, "act=noop", "刪除") };
+      return { replies: R.confirmTemplate(what, `act=delyes&no=${cmd.no}&lid=${ledger.id}`, "act=noop", "刪除") };
     }
     case "deleteLedger":
-      return { replies: R.confirmTemplate(`確定要刪除帳本「${ledger.name}」？\n刪除後不能再記帳\n紀錄還是查得到`, "act=ledgerdelyes", "act=noop", "刪除") };
+      return { replies: R.confirmTemplate(`確定要刪除帳本「${ledger.name}」？\n刪除後不能再記帳\n紀錄還是查得到`, `act=ledgerdelyes&lid=${ledger.id}`, "act=noop", "刪除") };
     case "postback": return postback(ctx, st, cmd);
 
     case "repay": {
-      if (["自己", "我", "本人"].includes(cmd.to)) fail("⚠️ 不能還給自己");
-      const to = memberOrFail(st, cmd.to);
-      if (to.id === ctx.me.id) fail("⚠️ 不能還給自己");
+      // cmd.from set = 代別人登記 (還款 小明 小美 500); audit actor/recorder stays the sender.
+      const resolve = (n) => ["自己", "我", "本人"].includes(n) ? ctx.me : memberOrFail(st, n);
+      const from = cmd.from ? resolve(cmd.from) : ctx.me;
+      const to = resolve(cmd.to);
+      if (from.id === to.id) fail(cmd.from ? "⚠️ 付款人和收款人不能是同一個人" : "⚠️ 不能還給自己");
       const a = parseAmount(cmd.amount, st.settle);
       if (a.error) fail(a.error);
       if (overCap(a.minor, st.settle)) fail(tooBig(st));
       const seq = (await db.first("SELECT next_seq AS n FROM ledgers WHERE id=?", L)).n;
-      await ctx.commit(core.repayInsertStmts(ctx.db, st, ctx.who(), { seq, from_id: ctx.me.id, to_id: to.id, amount: a.minor }));
-      return { replies: { type: "text", text: `💵 #${seq} 還款\n${ctx.me.display_name} → ${to.display_name} ${R.money(a.minor, st.settle)}\n打「結算」看最新清單`,
-        quickReply: { items: [{ type: "action", action: { type: "postback", label: "記錯了，取消", data: `act=undo&no=${seq}` } }] } } };
+      await ctx.commit(core.repayInsertStmts(ctx.db, st, ctx.who(), { seq, from_id: from.id, to_id: to.id, amount: a.minor }));
+      return { replies: { type: "text", text: `💵 #${seq} 還款\n${from.display_name} → ${to.display_name} ${R.money(a.minor, st.settle)}${from.id === ctx.me.id ? "" : `\n（${ctx.me.display_name} 代登記）`}\n打「結算」看最新清單`,
+        quickReply: { items: [{ type: "action", action: { type: "postback", label: "記錯了，取消", data: `act=undo&no=${seq}&lid=${L}` } }] } } };
     }
 
     case "rates": {
@@ -351,7 +377,7 @@ async function run(ctx, ledger, cmd) {
     case "close": {
       const n = report(st).transfers.length;
       const msg = `${n ? `還有 ${n} 筆轉帳沒結清` : "全部結清了"}\n仍要封存「${ledger.name}」嗎？\n封存後只能看，不能記帳`;
-      return { replies: R.confirmTemplate(msg, "act=archiveyes", "act=noop", "封存") };
+      return { replies: R.confirmTemplate(msg, `act=archiveyes&lid=${ledger.id}`, "act=noop", "封存") };
     }
 
     case "rename": {
@@ -452,7 +478,7 @@ function confirmMsg(st, e, icon) {
   const k = e.participants.length, share = Math.floor(e.converted_amount / k);
   const shareText = shareLine(st, e);
   const all = st.inMembers.every((m) => e.participants.includes(m.id)) && k === st.inMembers.length;
-  return R.expenseText({ no: e.seq, item: shortItem(e.item), amount: e.orig_amount, cur: e.currency, twd: e.converted_amount, settleCur: st.settle,
+  return R.expenseText({ lid: st.ledger.id, no: e.seq, item: shortItem(e.item), amount: e.orig_amount, cur: e.currency, twd: e.converted_amount, settleCur: st.settle,
     payer: st.nameOf(e.payer_id), splitNames: e.participants.map(st.nameOf), splitAll: all, category: e.category }, shareText, icon ?? "✅");
 }
 
@@ -555,7 +581,7 @@ async function postback(ctx, st, cmd) {
     }
     case "pick": {
       const e = st.live.find((x) => x.seq === cmd.no) ?? fail(missing(cmd.no));
-      return { replies: R.pickCard({ no: e.seq, item: shortItem(e.item), names: st.inMembers.map((m) => m.display_name), share: Math.floor(e.converted_amount / e.participants.length), settleCur: st.settle, shareText: shareLine(st, e) }) };
+      return { replies: R.pickCard({ lid: st.ledger.id, no: e.seq, item: shortItem(e.item), names: st.inMembers.map((m) => m.display_name), share: Math.floor(e.converted_amount / e.participants.length), settleCur: st.settle, shareText: shareLine(st, e) }) };
     }
     case "ledgerdelyes": {
       await ctx.commit([ctx.db.prep("UPDATE ledgers SET status='deleted' WHERE id=?", st.ledger.id), ctx.audit(st.ledger.id, "ledger.delete", st.ledger.name, { status: st.ledger.status }, { status: "deleted" })]);

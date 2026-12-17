@@ -2,17 +2,19 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>分帳</title>
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="/app/app.css">
 <!--LIFF_ID-->
 <script src="/app/liff.js"></script>
 </head>
 <body>
 <div id="banner"></div>
-<header class="top" id="top"></header>
-<main id="app"></main>
-<nav class="nav" id="nav" aria-label="底部導覽"></nav>
+<header class="top" id="top"><span class="sk sk-title" aria-hidden="true"></span></header>
+<main id="app" aria-busy="true"><div class="sk-wrap" aria-hidden="true"><div class="sk sk-card sk-hero"></div><div class="sk sk-line"></div><div class="sk sk-card"></div><div class="sk sk-card"></div></div></main>
+<nav class="nav" id="nav" aria-label="底部導覽" hidden></nav>
 <div id="dlg"></div>
 <script src="/app/app.js"></script>
 </body>

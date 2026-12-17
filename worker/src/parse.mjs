@@ -13,7 +13,7 @@ export const parsePostback = (data) => {
   const p = new URLSearchParams(data ?? "");
   const act = p.get("act");
   if (!act) return null;
-  return { type: "postback", act, no: p.has("no") ? Number(p.get("no")) : null };
+  return { type: "postback", act, no: p.has("no") ? Number(p.get("no")) : null, lid: p.has("lid") ? Number(p.get("lid")) : null };
 };
 
 // 'num' | 'zero' (looks like a record with amount 0 -> error) | 'ignore'
@@ -69,8 +69,11 @@ export function parse(raw, mention, memberNames = []) {
     return bad("格式：匯率 JPY 0.21");
   }
   if (head === "還款") {
-    if (tok.length !== 3) return bad("格式：還款 對象 金額，例如 還款 小明 500");
-    return { type: "repay", to: clean(tok[1]), amount: tok[2] };
+    // 還款 對象 金額 = 我還對象；還款 付款人 收款人 金額 = 代別人登記
+    const amt = (x) => /^-?[\d,]+(\.\d+)?(元|塊)?$/.test(x);
+    if (tok.length === 3 && amt(tok[2])) return { type: "repay", to: clean(tok[1]), amount: tok[2] };
+    if (tok.length === 4 && amt(tok[3])) return { type: "repay", from: clean(tok[1]), to: clean(tok[2]), amount: tok[3] };
+    return bad("格式：還款 對象 金額（我還對象），例如 還款 小明 500\n代別人登記：還款 付款人 收款人 金額，例如 還款 小明 小美 500");
   }
   if (head === "刪") {
     const m = /^#(\d+)$/.exec(tok[1] ?? "");

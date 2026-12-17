@@ -7,12 +7,12 @@
 小美: 晚餐 3000 小明付
 小美: 啤酒 600 不含 小明
 小明: #3 只有 小明 小美
-小美: @postback act=pick&no=1
+小美: @postback act=pick&no=1&lid=1
 小明: 還款 小美 100
 小明: 看帳
 小明: 結算
 小美: 刪 #2
-小美: @postback act=delyes&no=2
+小美: @postback act=delyes&no=2&lid=1
 小明: 紀錄
 小明: 我等等 5
 小明: 結清
