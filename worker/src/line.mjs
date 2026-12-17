@@ -20,7 +20,7 @@ export async function verifySignature(rawBytes, signature, secret) {
 }
 
 export class HttpLineClient {
-  constructor(token, fetchImpl = fetch) { this.token = token; this.fetch = fetchImpl; }
+  constructor(token, fetchImpl = (...args) => fetch(...args)) { this.token = token; this.fetch = fetchImpl; }
   async #call(method, path, body) {
     const res = await this.fetch(API + path, {
       method,
