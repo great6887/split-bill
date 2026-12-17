@@ -400,6 +400,62 @@ async function close(db, st, me, now) {
   return { ok: true };
 }
 
+// Same rules as chat 加人: manual member (no LINE binding); a left member with
+// the same name comes back instead of a duplicate row.
+async function addMember(db, st, me, body, now) {
+  writeGuard(st, me);
+  const name = String(body.name ?? "").replace(/\s+/g, "").slice(0, 20);
+  if (!name) bad("請填名字");
+  const ex = st.members.find((m) => m.display_name === name);
+  if (ex?.status === "in") bad(`「${name}」已經是成員了`, 409);
+  const who = whoOf(st, me, now);
+  try {
+    if (ex) {
+      await db.batch([
+        db.prep("UPDATE members SET status='in' WHERE id=?", ex.id),
+        core.auditStmt(db, who, "member.add", ex.display_name, { status: "left" }, { status: "in" }),
+      ]);
+      return { name: ex.display_name, readded: true };
+    }
+    await db.batch([
+      db.prep("INSERT INTO members(ledger_id,line_user_id,display_name,status,join_order,joined_at) VALUES(?,NULL,?, 'in', (SELECT COALESCE(MAX(join_order),0)+1 FROM members WHERE ledger_id=?), ?)",
+        st.ledger.id, name, st.ledger.id, now),
+      core.auditStmt(db, who, "member.add", name, null, { name, manual: true }),
+    ]);
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e?.message ?? e))) bad(`「${name}」已經是成員了`, 409);
+    throw e;
+  }
+  return { name };
+}
+
+// Same rule as chat 開帳: one active ledger per group — the current book must
+// be 結清 (archived) or deleted before a new one can open.
+async function newBook(db, st, me, body, now) {
+  if (me.status === "left") bad(`${me.display_name}已經不在這本帳裡`, 403);
+  const active = await db.first("SELECT * FROM ledgers WHERE group_id=? AND status='active'", st.ledger.group_id);
+  if (active) bad(`已經有帳本「${active.name}」，結清後才能開新帳本`, 409);
+  const name = String(body.name ?? "").trim().replace(/\s+/g, " ") || "分帳";
+  if (["支出", "還款", "成員"].includes(name)) bad(`「${name}」是紀錄的篩選詞，請換一個帳本名稱`);
+  const cur = String(body.currency ?? "TWD").toUpperCase();
+  if (CURRENCIES[cur] === undefined) bad(`不支援的幣別 ${cur}（支援：${Object.keys(CURRENCIES).join("、")}）`);
+  const token = newToken();
+  try {
+    await db.batch([
+      db.prep("INSERT INTO ledgers(group_id,name,settle_currency,status,created_at,web_token) VALUES(?,?,?, 'active', ?, ?)",
+        st.ledger.group_id, name, cur, now, token),
+      db.prep("INSERT INTO members(ledger_id,line_user_id,display_name,status,join_order,joined_at) SELECT id,?,?, 'in', 1, ? FROM ledgers WHERE web_token=?",
+        me.line_user_id, me.display_name, now, token),
+      db.prep("INSERT INTO audit_log(ledger_id,time,actor,actor_user_id,action,target,before_json,after_json,source) SELECT id,?,?,?,?,?,?,?, 'web' FROM ledgers WHERE web_token=?",
+        now, me.display_name, me.line_user_id ?? null, "ledger.create", name, null, JSON.stringify({ name, settle_currency: cur }), token),
+    ]);
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e?.message ?? e))) bad("已經有進行中的帳本，結清後才能開新帳本", 409);
+    throw e;
+  }
+  return { token, name, settle: cur };
+}
+
 async function books(db, st, me) {
   const rows = await db.all("SELECT * FROM ledgers WHERE group_id=? ORDER BY id DESC", st.ledger.group_id);
   const out = (await Promise.all(rows.map(async (l) => {
@@ -467,7 +523,9 @@ export async function handleApi(request, env, url) {
     if (path === "/settle" && m === "GET") return json(await getSettle(db, st, me, url, env));
     if (path === "/repay" && m === "POST") return json(await repay(db, st, me, body, now));
     if (path === "/close" && m === "POST") return json(await close(db, st, me, now));
+    if (path === "/members" && m === "POST") return json(await addMember(db, st, me, body, now));
     if (path === "/books" && m === "GET") return json(await books(db, st, me));
+    if (path === "/books" && m === "POST") return json(await newBook(db, st, me, body, now));
     if (path === "/log" && m === "GET") return json(await log(db, st, url));
     return json({ error: "not found" }, 404);
   } catch (e) {

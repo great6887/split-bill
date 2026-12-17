@@ -168,7 +168,7 @@ function entryRow(x, settle) {
 }
 
 async function overview() {
-  if (L.entry_count === 0) return `<div class="center"><p>這本帳還沒有任何一筆</p>${L.can_write ? "<p>按下面的＋記第一筆</p>" : ""}</div>`;
+  if (L.entry_count === 0) return `<div class="center"><p>這本帳還沒有任何一筆</p>${L.can_write ? `<p>按下面的＋記第一筆</p><p><button class="outline" data-act="addMember" style="margin-top:12px">＋ 新增不在群組的成員</button></p>` : ""}</div>`;
   const s = L.summary, cur = L.ledger.settle, me = esc(L.me.name);
   let card = "";
   if (s.state === "receive") {
@@ -183,11 +183,11 @@ async function overview() {
   const cats = L.categories;
   let acc = 0; const stops = cats.map((c, i) => { const a = acc; acc += c.pct; return `${PIE[i % PIE.length]} ${a}% ${acc}%`; }).join(",");
   const maxAbs = Math.max(1, ...L.members.map((m) => Math.abs(m.net)));
-  return `<section class="card">${card}</section>
+  return `<section class="card hero">${card}</section>
   <section class="card two"><div><div class="sub">總花費</div>${big(L.total, cur)}<div class="sub">${L.count} 筆・${L.people} 人</div></div><div class="mid"></div><div><div class="sub">每人的份</div>${big(L.per_person.length ? Math.round(L.total / Math.max(1, L.in_members.length || L.people)) : 0, cur)}<div class="sub">${esc(L.share_note)}</div></div></section>
   <h2>花在哪裡</h2><section class="card pie"><div class="donut" style="background:conic-gradient(${stops})"><div class="hole"><span class="sub">總花費</span><span class="holeamt">${num(L.total, cur)}</span></div></div>
   <div class="legend">${cats.map((c, i) => `<div class="lg"><i class="dot" style="background:${PIE[i % PIE.length]}"></i><span class="lgn">${esc(c.category)}</span><span class="lga">${num(c.amount, cur)}</span><span class="sub lgp">${c.pct}%</span></div>`).join("")}</div></section>
-  <h2>每個人的狀況</h2><section class="card people">${L.members.map((m) => { const w = Math.abs(m.net) * 100 / maxAbs; return `<div class="p"><span class="avatar">${esc([...m.name][0] ?? "")}</span><span class="pname">${esc(m.name)}</span><span class="track"><span class="l">${m.net < 0 ? `<i style="width:${w}%;background:var(--neg)"></i>` : ""}</span><span class="r">${m.net > 0 ? `<i style="width:${w}%;background:var(--pos)"></i>` : ""}</span></span><span class="${m.net > 0 ? "pos" : m.net < 0 ? "neg" : ""}">${m.net ? money(m.net, cur).replace(/^/, m.net > 0 ? "+" : "") : "已結清"}</span></div>`; }).join("")}<div class="sub">＋ 要收回　− 要付出</div></section>
+  <h2 style="display:flex;justify-content:space-between">每個人的狀況 ${L.can_write ? `<button class="ghost" data-act="addMember">＋ 新增成員</button>` : ""}</h2><section class="card people">${L.members.map((m) => { const w = Math.abs(m.net) * 100 / maxAbs; return `<div class="p"><span class="avatar">${esc([...m.name][0] ?? "")}</span><span class="pname">${esc(m.name)}</span><span class="track"><span class="l">${m.net < 0 ? `<i style="width:${w}%;background:var(--neg)"></i>` : ""}</span><span class="r">${m.net > 0 ? `<i style="width:${w}%;background:var(--pos)"></i>` : ""}</span></span><span class="${m.net > 0 ? "pos" : m.net < 0 ? "neg" : ""}">${m.net ? money(m.net, cur).replace(/^/, m.net > 0 ? "+" : "") : "已結清"}</span></div>`; }).join("")}<div class="sub">＋ 要收回　− 要付出</div></section>
   <h2 style="display:flex;justify-content:space-between">最近記的 <button class="ghost" data-go="entries">全部 ${L.entry_count} 筆</button></h2><section class="card">${L.recent.map((x) => entryRow(x, cur)).join("")}</section>`;
 }
 
@@ -354,15 +354,34 @@ function repayDialog(key) {
   <div class="acts"><button class="outline" data-act="cancel">取消</button><button class="primary" style="width:auto;padding:0 18px;margin-top:0" data-confirm="${esc(key)}" data-seen="${x.owed}">確認</button></div>`);
 }
 
+function addMemberDialog() {
+  openDialog(`<div class="dlgtitle">新增成員</div><div class="sub" style="margin-bottom:12px">不在群組裡的人也可以先加進來分攤；他沒有 LINE 帳號，不能自己開網頁記帳。</div>
+  <input class="field" id="memberName" placeholder="名字" maxlength="20" autocomplete="off"><div class="err" id="memberErr"></div>
+  <div class="acts"><button class="outline" data-act="cancel">取消</button><button class="primary" style="width:auto;padding:0 18px;margin-top:0" data-act="doAddMember">新增</button></div>`);
+  $("memberName").focus();
+}
+
+function newBookDialog() {
+  openDialog(`<div class="dlgtitle">開新帳本</div>
+  <input class="field" id="bookName" placeholder="帳本名稱（例如：北海道）" maxlength="30" autocomplete="off">
+  <div class="row" style="border:0"><span>結算幣別</span><select class="field" id="bookCur" style="width:auto">${L.currencies.map((c) => `<option value="${c}" ${c === L.ledger.settle ? "selected" : ""}>${c}</option>`).join("")}</select></div>
+  <div class="err" id="bookErr"></div>
+  <div class="acts"><button class="outline" data-act="cancel">取消</button><button class="primary" style="width:auto;padding:0 18px;margin-top:0" data-act="doNewBook">開帳</button></div>`);
+  $("bookName").focus();
+}
+
 // ---------- books ----------
 async function books() {
   const r = await api("/books"); const cur = r.settle;
   const cur0 = r.books.filter((b) => b.status === "active"), old = r.books.filter((b) => b.status !== "active");
   const netText = (n) => n > 0 ? `你可以收回 ${num(n, cur)}` : n < 0 ? `你要付 ${num(-n, cur)}` : "你已結清";
+  const canOpen = !cur0.length && !L.member_left;
   return `<h2>進行中</h2>${cur0.map((b) => `<section class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(b.name)}</b>${b.current && L.can_write ? `<button data-act="closeMenu" aria-label="更多">⋯</button>` : ""}</div>
     <div class="sub">${b.people} 人・${b.count} 筆・總花費 ${money(b.total, cur)}</div><div>${netText(b.net)}</div><button class="outline" style="margin-top:12px" data-book="${esc(b.token)}">打開</button></section>`).join("") || `<div class="sub">沒有進行中的帳本</div>`}
+  <button class="primary" data-act="newBook" ${canOpen ? "" : "disabled"}>＋ 開新帳本</button>
+  ${canOpen ? "" : `<p class="sub booknote">${L.member_left ? "你已經不在這本帳裡，不能開新帳本。" : "進行中的帳本結清後，才能開新帳本。"}</p>`}
   <h2>之前的帳本</h2>${old.length ? `<section class="card">${old.map((b) => `<button class="row" data-book="${esc(b.token)}"><span><b>${esc(b.name)}</b><br><span class="sub">${b.people} 人・${money(b.total, cur)}・${esc(b.date.slice(0, 7).replace("-", "/"))}</span></span><span class="tag">${b.status === "deleted" ? "已刪除" : "已結清"}</span></button>`).join("")}</section>` : ""}
-  <p class="sub booknote">帳本切換屬於次要導覽，所以從每頁左上角的帳本名稱進來，不放在底部導覽。舊帳本只能看。開新帳本在 LINE 群組裡打「開帳」。</p>`;
+  <p class="sub booknote">帳本切換屬於次要導覽，所以從每頁左上角的帳本名稱進來，不放在底部導覽。舊帳本只能看。</p>`;
 }
 
 // ---------- log ----------
@@ -507,6 +526,28 @@ document.addEventListener("click", async (ev) => {
       return;
     }
     if (ds.act === "remind") { await liff.sendMessages([{ type: "text", text: state.settle.reminder }]); return; }
+    if (ds.act === "addMember") { const why = blockedWrite(); if (why) { toast = why; return render(); } return addMemberDialog(); }
+    if (ds.act === "doAddMember") {
+      if (pending(b)) return;
+      let r;
+      try { r = await api("/members", { method: "POST", body: JSON.stringify({ name: $("memberName").value }) }); }
+      catch (err) { b.disabled = false; $("memberErr").textContent = err.message; return; }
+      closeDialog(); toast = r.readded ? `已把「${r.name}」加回來` : `已新增成員「${r.name}」`;
+      return render({ fresh: true });
+    }
+    if (ds.act === "newBook") return newBookDialog();
+    if (ds.act === "doNewBook") {
+      if (pending(b)) return;
+      let r;
+      try { r = await api("/books", { method: "POST", body: JSON.stringify({ name: $("bookName").value, currency: $("bookCur").value }) }); }
+      catch (err) { b.disabled = false; $("bookErr").textContent = err.message; return; }
+      closeDialog();
+      const prev = token; token = r.token;
+      try { await fetchLedger(); }
+      catch (err) { token = prev; toast = err.message; return render(); }
+      localStorage.setItem("sb_l", token); page = "overview"; state = {}; toast = `已開帳「${r.name}」`;
+      return render();
+    }
     if (ds.act === "closeMenu") { openDialog(`<button class="row" data-act="askClose">結清這本帳</button><button class="row" data-act="cancel">取消</button>`); return; }
     if (ds.act === "askClose") { if (pending(b)) return; let open; try { open = (await api("/settle")).rows.filter((x) => !x.done).length; } catch (err) { b.disabled = false; throw err; } openDialog(`<div class="dlgtitle">要結清這本帳嗎？</div><div class="sub">還有 ${open} 筆轉帳沒完成。結清後只能看，不能再改。</div><div class="acts"><button class="outline" data-act="cancel">取消</button><button class="outline danger" data-act="doClose">結清</button></div>`); return; }
     if (ds.act === "doClose") {

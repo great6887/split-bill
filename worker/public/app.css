@@ -199,9 +199,18 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 /* Overview card divider: .two>div padding also hit the 1px .mid column,
    inflating it to a ~24px grey block over the right column's text. */
 .two .mid{padding:0}
-/* Bottom-nav + button: 44px circle raised above the bar, SVG plus centred. */
-.nav .plus{width:44px;height:44px;min-width:44px;min-height:44px;margin:-16px auto 0;justify-self:center;align-self:start;display:grid;place-items:center;padding:0;border:1.5px solid var(--text);border-radius:50%;background:var(--card);color:var(--text)!important;line-height:1}
+/* Bottom-nav + button: 44px circle inside the bar. Nav padding-top 8px +
+   margin-top -5px puts its centre 25px below the bar's top edge, level with
+   the other icons (52px row, icon+label centred). Touch target stays 44px. */
+.nav .plus{width:44px;height:44px;min-width:44px;min-height:44px;margin:-5px auto 0;justify-self:center;align-self:start;display:grid;place-items:center;padding:0;border:1.5px solid var(--text);border-radius:50%;background:var(--card);color:var(--text)!important;line-height:1}
 .nav .plus svg{width:24px;height:24px}
+/* Overview hero (settled/receive/pay) card: roomier lines, currency symbol on
+   the amount's baseline with a clear gap, so the three lines don't crowd. */
+.card.hero{padding:22px 20px}
+.card.hero>div:first-child{font-size:15px}
+.card.hero .big{display:block;line-height:1.15;margin:8px 0 6px}
+.card.hero .big .cur{font-size:17px;margin-right:6px;vertical-align:baseline;letter-spacing:0}
+.card.hero .sub{line-height:1.5}
 /* Loading skeleton (index.html, replaced on first paint). */
 .sk{display:block;background:var(--icon);border-radius:12px}
 .sk-title{width:120px;height:20px;justify-self:start}

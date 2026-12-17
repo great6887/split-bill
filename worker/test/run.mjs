@@ -706,6 +706,89 @@ for (const state of ["never opened", "after 刪帳本"]) {
     && r.j.books[0].status === "archived" && r.j.books[0].token === token, JSON.stringify(r.j));
 }
 
+// ---------- web API: add manual member + open new book ----------
+{
+  const { handleApi } = await import("../src/web.mjs");
+  const sim = new Sim(); await sim.chat("小明", "開帳 網頁加人"); await sim.chat("小美", "嗨");
+  await sim.chat("小明", "晚餐 900");
+  sim.env.LIFF_ID = "1234567890-AbCdEfGh";
+  sim.env.WEB_VERIFY = async (t) => t === "tok-ming" ? sim.uid("小明") : t === "tok-mei" ? sim.uid("小美")
+    : t === "tok-out" ? "Uoutsider0000000000000000000000" : null;
+  const token = /\?l=([\w-]+)/.exec(textOf(await sim.chat("小明", "看帳")))[1];
+  const api = async (method, path, tok, body, l = token) => {
+    const url = new URL("https://bot.example/api" + path); url.searchParams.set("l", l);
+    const res = await handleApi(new Request(url, { method, headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined }), sim.env, url);
+    return { status: res.status, j: await res.json() };
+  };
+  const memberCount = () => sim.q("SELECT COUNT(*) c FROM members WHERE ledger_id=1")[0].c;
+  let r = await api("POST", "/members", "tok-out", { name: "小華" });
+  check("web", "add member: non-member -> 403, no write", r.status === 403 && memberCount() === 2, JSON.stringify(r.j));
+  r = await api("POST", "/members", "tok-ming", { name: " 小華 " });
+  const hua = sim.q("SELECT * FROM members WHERE ledger_id=1 AND display_name='小華'")[0];
+  check("web", "add member: manual member created without LINE binding", r.status === 200 && r.j.name === "小華"
+    && hua.line_user_id === null && hua.status === "in", JSON.stringify(r.j));
+  const aud = sim.q("SELECT actor, source, after_json FROM audit_log WHERE action='member.add' AND target='小華' ORDER BY id DESC LIMIT 1")[0];
+  check("web", "add member: audited source=web manual=true", aud.source === "web" && aud.actor === "小明"
+    && JSON.parse(aud.after_json).manual === true, JSON.stringify(aud));
+  r = await api("POST", "/members", "tok-ming", { name: "小華" });
+  check("web", "add member: duplicate -> 409, no second row", r.status === 409 && memberCount() === 3, JSON.stringify(r.j));
+  r = await api("POST", "/members", "tok-ming", { name: "  " });
+  check("web", "add member: empty name -> 400", r.status === 400, JSON.stringify(r.j));
+  let led = await api("GET", "/ledger", "tok-ming");
+  check("web", "add member: appears in in_members", led.j.in_members.some((m) => m.name === "小華"), JSON.stringify(led.j.in_members));
+  const mingId = led.j.me.id;
+  r = await api("POST", "/entries", "tok-ming", { item: "咖啡", amount: "300", payer_id: hua.id, participants: [mingId, hua.id] });
+  check("web", "add member: manual member can pay/share on web", r.status === 200, JSON.stringify(r.j));
+  // left member with same name is re-added, not duplicated (chat 加人 rule)
+  await sim.chat("小明", "移除 小華");
+  r = await api("POST", "/members", "tok-ming", { name: "小華" });
+  const aud2 = sim.q("SELECT before_json, after_json FROM audit_log WHERE action='member.add' AND target='小華' ORDER BY id DESC LIMIT 1")[0];
+  check("web", "add member: left member re-added with audit left->in", r.status === 200 && r.j.readded === true
+    && memberCount() === 3 && sim.q("SELECT status FROM members WHERE id=?", hua.id)[0].status === "in"
+    && JSON.parse(aud2.before_json).status === "left" && JSON.parse(aud2.after_json).status === "in", JSON.stringify(r.j));
+  // open new book while current is active -> refused, same as chat 開帳
+  r = await api("POST", "/books", "tok-ming", { name: "北海道", currency: "JPY" });
+  check("web", "new book: active book exists -> 409, no new ledger", r.status === 409 && /已經有帳本/.test(r.j.error)
+    && sim.q("SELECT COUNT(*) c FROM ledgers")[0].c === 1, JSON.stringify(r.j));
+  // removed member: cannot add member, cannot open book
+  await sim.chat("小明", "移除 小美");
+  r = await api("POST", "/members", "tok-mei", { name: "阿哲" });
+  check("web", "add member: removed member -> 403", r.status === 403 && /不在這本帳裡/.test(r.j.error) && memberCount() === 3, JSON.stringify(r.j));
+  r = await api("POST", "/books", "tok-mei", { name: "北海道" });
+  check("web", "new book: removed member -> 403", r.status === 403 && /不在這本帳裡/.test(r.j.error), JSON.stringify(r.j));
+  // close, then archived book is read-only for add member
+  r = await api("POST", "/close", "tok-ming", {});
+  check("web", "close before new book", r.status === 200);
+  r = await api("POST", "/members", "tok-ming", { name: "阿哲" });
+  check("web", "add member: archived ledger -> 403 只能看", r.status === 403 && /已結清，只能看/.test(r.j.error) && memberCount() === 3, JSON.stringify(r.j));
+  // now opening works; creator carried over, audit source=web, token switches
+  r = await api("POST", "/books", "tok-ming", { name: "北海道", currency: "JPY" });
+  const nb = sim.q("SELECT * FROM ledgers WHERE id=2")[0];
+  check("web", "new book: opened after close with settle currency + token", r.status === 200 && r.j.name === "北海道"
+    && r.j.settle === "JPY" && r.j.token && r.j.token !== token && nb.status === "active" && nb.settle_currency === "JPY"
+    && nb.group_id === sim.q("SELECT group_id FROM ledgers WHERE id=1")[0].group_id, JSON.stringify(r.j));
+  const creator = sim.q("SELECT * FROM members WHERE ledger_id=2")[0];
+  const aud3 = sim.q("SELECT actor, source, after_json FROM audit_log WHERE ledger_id=2 AND action='ledger.create'")[0];
+  check("web", "new book: creator is sole member, ledger.create audited source=web",
+    creator.line_user_id === sim.uid("小明") && creator.display_name === "小明" && aud3.source === "web"
+    && aud3.actor === "小明" && JSON.parse(aud3.after_json).settle_currency === "JPY", JSON.stringify([creator, aud3]));
+  led = await api("GET", "/ledger", "tok-ming", null, r.j.token);
+  check("web", "new book: readable via its token, empty + writable", led.status === 200 && led.j.ledger.name === "北海道"
+    && led.j.entry_count === 0 && led.j.can_write === true, JSON.stringify(led.j).slice(0, 200));
+  const token2 = r.j.token;
+  r = await api("POST", "/books", "tok-ming", { name: "再一本" }, token2);
+  check("web", "new book: second open while new book active -> 409", r.status === 409 && sim.q("SELECT COUNT(*) c FROM ledgers")[0].c === 2, JSON.stringify(r.j));
+  // validation after closing again: reserved name, bad currency, default name
+  await api("POST", "/close", "tok-ming", {}, token2);
+  r = await api("POST", "/books", "tok-ming", { name: "支出" }, token2);
+  check("web", "new book: reserved name -> 400", r.status === 400 && /篩選詞/.test(r.j.error), JSON.stringify(r.j));
+  r = await api("POST", "/books", "tok-ming", { name: "沖繩", currency: "XXX" }, token2);
+  check("web", "new book: unsupported currency -> 400", r.status === 400 && /不支援的幣別/.test(r.j.error), JSON.stringify(r.j));
+  r = await api("POST", "/books", "tok-ming", { name: "" }, token2);
+  check("web", "new book: blank name defaults to 分帳 / TWD", r.status === 200 && r.j.name === "分帳" && r.j.settle === "TWD", JSON.stringify(r.j));
+}
+
 // ---------- static app: ETag revalidation ----------
 {
   const worker = (await import("../src/index.mjs")).default;
