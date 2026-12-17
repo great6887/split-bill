@@ -17,16 +17,16 @@ compatibility_date = "2025-01-01"
 #                     e.g. "1234567890"). It is NOT the LIFF ID and NOT the
 #                     Messaging API channel id. The Login channel must sit under
 #                     the same provider as the Messaging API channel.
-#[vars]
-#LIFF_ID = "1234567890-AbCdEfGh"
-#LIFF_CHANNEL_ID = "1234567890"
+[vars]
+LIFF_ID = "2013249445-AO1FHMn6"
+LIFF_CHANNEL_ID = "2013249445"
 
 [[d1_databases]]
 binding = "DB"                 # the code uses env.DB
 database_name = "split-bill"
 # Run: npx wrangler d1 create split-bill
 # It prints a database_id (a UUID). Replace the placeholder below with it.
-database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"
+database_id = "4942ad94-6954-4f73-9d4a-cb424740b9ec"
 migrations_dir = "migrations"  # 0001.sql, 0002.sql ... applied in filename order
 
 # Web (LIFF) static files. public/ is the only copy; the Worker reads it through this binding.
