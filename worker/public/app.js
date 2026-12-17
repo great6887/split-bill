@@ -9,6 +9,7 @@ const params = new URLSearchParams(location.search);
 let token = params.get("l") || localStorage.getItem("sb_l") || "";
 if (params.get("l")) localStorage.setItem("sb_l", params.get("l"));
 let idToken = null, L = null, page = "overview", state = {}, toast = "";
+let ledgerSeq = 0, paintSeq = 0, bgPromise = null;   // race guards: stale ledger/paint responses never win
 
 function num(minor, cur) { const d = DEC[cur] ?? 0; return (Math.abs(minor) / 10 ** d).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
 function money(minor, cur) { return `${minor < 0 ? "−" : ""}${SYM[cur] ?? cur + " "}${num(minor, cur)}`; }
@@ -44,14 +45,36 @@ async function boot() {
     }
   } catch {}
   if (!idToken && params.get("test_token")) idToken = decodeURIComponent(params.get("test_token"));   // local tests only: server still verifies
-  try { L = await api("/ledger"); }
-  catch (e) {
-    $("top").innerHTML = ""; $("nav").innerHTML = "";
-    $("app").innerHTML = `<div class="center"><p>${esc(e.data?.lines?.[0] ?? e.message)}</p><p>${esc(e.data?.lines?.[1] ?? "")}</p></div>`;
-    return;
-  }
+  try { await fetchLedger(); }
+  catch (e) { showLoadError(e); return; }
   render();
 }
+
+// Fetch /ledger into the cache. Only the latest issued request may write L,
+// so a slow background refresh cannot overwrite fresher post-save data.
+async function fetchLedger() {
+  const seq = ++ledgerSeq;
+  const data = await api("/ledger");
+  if (seq === ledgerSeq) L = data;
+  return L;
+}
+function showLoadError(e) {
+  $("top").innerHTML = ""; $("nav").innerHTML = ""; $("nav").hidden = true;
+  $("app").removeAttribute("aria-busy");
+  $("app").innerHTML = `<div class="center"><p>${esc(e.data?.lines?.[0] ?? e.message)}</p><p>${esc(e.data?.lines?.[1] ?? "")}</p></div>`;
+}
+// Stale-while-revalidate: paint from cache first, refresh L in the background.
+// Failure keeps the old L. Repaint only the overview; other pages keep their
+// DOM (a half-typed form must not be wiped) and just get fresh header/nav.
+function bgRefresh() {
+  if (!L || bgPromise) return bgPromise;
+  bgPromise = (async () => {
+    try { await fetchLedger(); } catch { return; }
+    if (page === "overview") render(); else { header(); nav(); }
+  })().finally(() => { bgPromise = null; });
+  return bgPromise;
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") bgRefresh(); });
 
 function blockedWrite() {
   if (L.member_left) return `${L.me.name}已經不在這本帳裡`;
@@ -94,9 +117,9 @@ function nav() {
   const items = [["overview", "總覽", "M4 11l8-7 8 7v9H4z"], ["entries", "明細", "M5 6h14M5 12h14M5 18h14"], ["add", "＋", ""], ["settle", "結算", "M4 8h16M4 16h16"], ["log", "紀錄", "M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18"]];
   $("nav").hidden = page === "add" || page === "edit";
   $("nav").innerHTML = items.map(([k, t, d]) => k === "add"
-    ? (closedView ? "" : `<button class="plus" data-go="add" aria-label="記一筆" ${L.member_left ? "disabled" : ""}>＋</button>${""}`)
+    ? (closedView ? "" : `<button class="plus" data-go="add" aria-label="記一筆" ${L.member_left ? "disabled" : ""}>${icon("M12 5v14M5 12h14")}</button>`)
     : `<button data-go="${k}" class="${page === k ? "on" : ""}">${icon(d)}<span>${t}</span></button>`).join("");
-  if (closedView) $("nav").style.gridTemplateColumns = "repeat(4,1fr)";
+  $("nav").style.gridTemplateColumns = closedView ? "repeat(4,1fr)" : "";
 }
 
 function header() {
@@ -114,16 +137,33 @@ function header() {
   $("banner").innerHTML = (b ? `<div class="banner">${b}</div>` : "") + (toast ? `<div class="banner">${esc(toast)}</div>` : "");
 }
 
-async function render() {
-  try { L = await api("/ledger"); } catch (e) { if (e.status === 403 || e.status === 401) { $("app").innerHTML = `<div class="center">${esc(e.message)}</div>`; return; } }
+async function render({ fresh = false } = {}) {
+  const seq = ++paintSeq;
+  if (fresh) {
+    try { await fetchLedger(); }
+    catch (e) {
+      if (!L) { showLoadError(e); return; }
+      toast = "重新載入失敗，顯示的是舊資料";   // mutation already landed; keep old L
+    }
+    if (seq !== paintSeq) return;
+  }
   header(); nav();
   const v = { overview, entries, add: () => form(null), edit: () => form(state.entry), settle, books, log }[page] ?? overview;
-  try { $("app").innerHTML = await v(); } catch (e) { $("app").innerHTML = `<div class="center">${esc(e.message)}</div>`; }
+  try {
+    const html = await v();
+    if (seq !== paintSeq) return;   // a newer paint superseded this one (search/filter races)
+    $("app").removeAttribute("aria-busy");
+    $("app").innerHTML = html;
+  } catch (e) {
+    if (seq !== paintSeq) return;
+    $("app").removeAttribute("aria-busy");
+    $("app").innerHTML = `<div class="center">${esc(e.message)}</div>`;
+  }
 }
 
 // ---------- overview ----------
 function entryRow(x, settle) {
-  if (x.kind === "pay") return `<button class="row" data-open="${x.no}"><span class="icon">${SVG(PAY_ICON)}</span><span style="flex:1"><b class="nowrap">還款 ${esc(x.from)} → ${esc(x.to)}</b><br><span class="sub">${hm(x.spent_at)}</span></span><span>${money(x.amount, settle)}</span></button>`;
+  if (x.kind === "pay") return `<button class="row" data-open="${x.no}"><span class="icon">${SVG(PAY_ICON)}</span><span style="flex:1"><b>還款 ${esc(x.from)} → ${esc(x.to)}</b><br><span class="sub">${hm(x.spent_at)}</span></span><span>${money(x.amount, settle)}</span></button>`;
   return `<button class="row" data-open="${x.no}">${catIcon(x.category)}<span style="flex:1"><b>${esc(x.item)}</b><br><span class="sub">${esc(x.payer)} 付・${hm(x.spent_at)}</span></span><span style="text-align:right">${money(x.converted, settle)}${x.currency !== settle ? `<br><span class="sub">${esc(x.currency)} ${num(x.amount, x.currency)}</span>` : ""}</span></button>`;
 }
 
@@ -145,9 +185,9 @@ async function overview() {
   const maxAbs = Math.max(1, ...L.members.map((m) => Math.abs(m.net)));
   return `<section class="card">${card}</section>
   <section class="card two"><div><div class="sub">總花費</div>${big(L.total, cur)}<div class="sub">${L.count} 筆・${L.people} 人</div></div><div class="mid"></div><div><div class="sub">每人的份</div>${big(L.per_person.length ? Math.round(L.total / Math.max(1, L.in_members.length || L.people)) : 0, cur)}<div class="sub">${esc(L.share_note)}</div></div></section>
-  <h2>花在哪裡</h2><section class="card pie"><div class="donut" style="background:conic-gradient(${stops})"><div class="hole"><span class="sub">總花費</span><span>${num(L.total, cur)}</span></div></div>
+  <h2>花在哪裡</h2><section class="card pie"><div class="donut" style="background:conic-gradient(${stops})"><div class="hole"><span class="sub">總花費</span><span class="holeamt">${num(L.total, cur)}</span></div></div>
   <div class="legend">${cats.map((c, i) => `<div class="lg"><i class="dot" style="background:${PIE[i % PIE.length]}"></i><span class="lgn">${esc(c.category)}</span><span class="lga">${num(c.amount, cur)}</span><span class="sub lgp">${c.pct}%</span></div>`).join("")}</div></section>
-  <h2>每個人的狀況</h2><section class="card people">${L.members.map((m) => { const w = Math.abs(m.net) * 100 / maxAbs; return `<div class="p"><span class="avatar">${esc(m.name.slice(0, 1))}</span><span>${esc(m.name)}</span><span class="track"><span class="l">${m.net < 0 ? `<i style="width:${w}%;background:var(--neg)"></i>` : ""}</span><span class="r">${m.net > 0 ? `<i style="width:${w}%;background:var(--pos)"></i>` : ""}</span></span><span class="${m.net > 0 ? "pos" : m.net < 0 ? "neg" : ""}">${m.net ? money(m.net, cur).replace(/^/, m.net > 0 ? "+" : "") : "已結清"}</span></div>`; }).join("")}<div class="sub">＋ 要收回　− 要付出</div></section>
+  <h2>每個人的狀況</h2><section class="card people">${L.members.map((m) => { const w = Math.abs(m.net) * 100 / maxAbs; return `<div class="p"><span class="avatar">${esc([...m.name][0] ?? "")}</span><span class="pname">${esc(m.name)}</span><span class="track"><span class="l">${m.net < 0 ? `<i style="width:${w}%;background:var(--neg)"></i>` : ""}</span><span class="r">${m.net > 0 ? `<i style="width:${w}%;background:var(--pos)"></i>` : ""}</span></span><span class="${m.net > 0 ? "pos" : m.net < 0 ? "neg" : ""}">${m.net ? money(m.net, cur).replace(/^/, m.net > 0 ? "+" : "") : "已結清"}</span></div>`; }).join("")}<div class="sub">＋ 要收回　− 要付出</div></section>
   <h2 style="display:flex;justify-content:space-between">最近記的 <button class="ghost" data-go="entries">全部 ${L.entry_count} 筆</button></h2><section class="card">${L.recent.map((x) => entryRow(x, cur)).join("")}</section>`;
 }
 
@@ -235,9 +275,9 @@ function form(e) {
     <div class="row"><span>收款人</span><select class="field" id="payTo" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === e.to_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
     ${dateRow(d, ro)}</section>
     ${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
-    ${ro ? "" : `<div style="height:80px"></div><div class="savebar"><button class="primary" data-act="save">儲存修改</button></div>`}`;
+    ${ro ? "" : `<div style="height:8px"></div><div class="savebar"><button class="primary" data-act="save">儲存修改</button></div>`}`;
   return `${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
-  <section class="card amtcard" style="text-align:center"><button class="chip" data-act="currency">${esc(d.currency)} ⌄</button><input class="amt" id="amount" inputmode="decimal" placeholder="0" value="${esc(d.amount)}" ${ro ? "disabled" : ""}>
+  <section class="card amtcard" style="text-align:center"><button class="chip" data-act="currency" ${ro ? "disabled" : ""}>${esc(d.currency)} ⌄</button><input class="amt" id="amount" inputmode="decimal" placeholder="0" value="${esc(d.amount)}" ${ro ? "disabled" : ""}>
   ${edit && d.currency !== cur ? `<div class="sub">約 ${money(e.converted, cur)}・匯率 ${esc(e.rate)}</div>` : ""}</section>
   <label class="itemfld"><span>內容</span><input class="field" id="item" aria-label="內容" aria-describedby="${edit ? "" : "hint1"}" value="${esc(d.item)}" ${ro ? "disabled" : ""}></label>
   ${edit ? "" : `<p class="hint" id="hint1">${SVG(`<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.1"/>`, 16)}也可以直接打：拉麵 4500 日圓 小明付</p><div class="err" id="quickErr">${esc(state.quickErr ?? "")}</div>`}
@@ -245,8 +285,8 @@ function form(e) {
   <section class="card paycard"><div class="payerfld" role="group" aria-label="誰付的"><span>誰付的</span><div class="pp">${L.in_members.map((m, i) => `<button type="button" data-payer="${m.id}" class="${m.id === d.payer_id ? "on" : ""}" aria-pressed="${m.id === d.payer_id}" ${ro ? "disabled" : ""}><span class="avatar pav">${esc([...m.name][0] ?? "")}</span>${esc(m.name)}</button>`).join("")}</div></div>
   <button class="row daterow splitrow" data-act="split" ${ro ? "disabled" : ""}><span class="dleft">${SVG('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>')}<span class="dtext"><b>怎麼分</b><small class="sub" id="splitSub">${splitSub(d)}</small></span></span>${SVG('<path d="M9 6l6 6-6 6"/>')}</button>
   ${dateRow(d, ro)}</section>
-  ${edit ? `<p class="sub">${esc(e.recorder)} ${md(e.created_at)} ${hm(e.created_at)} 記・來自 ${e.source === "web" ? "網頁" : "LINE 聊天室"}・<button class="ghost" data-go="log">看更動紀錄</button></p>` : ""}
-  ${ro ? "" : `<div style="height:80px"></div><div class="savebar"><button class="primary" data-act="save" ${d.amount && !(Date.parse(d.spent_at) > Date.now() + 60000) ? "" : "disabled"}>${edit ? "儲存修改" : "儲存"}</button></div>`}`;
+  ${edit ? `<p class="sub" style="margin-top:8px">${esc(e.recorder)} ${md(e.created_at)} ${hm(e.created_at)} 記・來自 ${e.source === "web" ? "網頁" : "LINE 聊天室"}・<button class="ghost" data-go="log">看更動紀錄</button></p>` : ""}
+  ${ro ? "" : `<div style="height:8px"></div><div class="savebar"><button class="primary" data-act="save" ${d.amount && !(Date.parse(d.spent_at) > Date.now() + 60000) ? "" : "disabled"}>${edit ? "儲存修改" : "儲存"}</button></div>`}`;
 }
 
 function collect() {
@@ -257,7 +297,8 @@ function collect() {
   return d;
 }
 
-async function save() {
+async function save(btn) {
+  if (pending(btn)) return;
   const d = collect();
   const e = state.entry;
   const body = { amount: d.amount, spent_at: d.spent_at };
@@ -266,8 +307,10 @@ async function save() {
   try {
     if (e) await api(`/entries/${e.no}`, { method: "PATCH", body: JSON.stringify({ ...body, base_updated_at: e.updated_at }) });
     else await api("/entries", { method: "POST", body: JSON.stringify(body) });
-    state.form = null; state.entry = null; page = e ? "entries" : "overview"; render();
+    state.form = null; state.entry = null; page = e ? "entries" : "overview";
+    return render({ fresh: !e });   // new entry changes overview totals; edit lands on entries (its own API)
   } catch (err) {
+    if (btn) btn.disabled = false;
     if (err.status === 409) { state.conflict = true; render(); }
     else if (err.message === "日期不能是未來") $("dateErr").textContent = err.message;
     else alert(err.message);
@@ -298,17 +341,17 @@ async function settle() {
   let fromGroup = false; try { fromGroup = window.liff?.getContext?.()?.type === "group"; } catch {}
   return `${state.updated ? `<div class="banner">清單已更新・${esc(state.updated)}</div>` : ""}
   <section class="card"><div>只要 ${r.total_rows} 筆轉帳就能全部結清</div><div class="sub">${r.done_rows} / ${r.total_rows} 完成</div><div class="bar"><i style="width:${pct}%"></i></div></section>
-  ${mine.length ? `<h2>你要做的事</h2>` + mine.map((x, i) => `<section class="card"><div class="row" style="border:0"><span class="avatar">${esc((x.role === "payer" ? x.to_name : x.from_name).slice(0, 1))}</span><span style="flex:1">${x.role === "payer" ? `你要轉給${esc(x.to_name)}` : `${esc(x.from_name)} 轉給你`}<br><span class="sub">${rowText(x)}</span></span><span>${money(x.owed, cur)}</span></div>
-    ${closed ? "" : `<button class="${i === 0 ? "primary" : "outline"}" style="width:100%" data-repay="${esc(x.key)}" ${L.member_left ? "disabled" : ""}>${x.role === "payer" ? "我已轉帳" : "確認收到"}</button>`}</section>`).join("") : ""}
+  ${mine.length ? `<h2>你要做的事</h2>` + mine.map((x, i) => `<section class="card"><div class="row" style="border:0"><span class="avatar">${esc([...(x.role === "payer" ? x.to_name : x.from_name)][0] ?? "")}</span><span style="flex:1">${x.role === "payer" ? `你要轉給${esc(x.to_name)}` : `${esc(x.from_name)} 轉給你`}<br><span class="sub">${rowText(x)}</span></span><span>${money(x.owed, cur)}</span></div>
+    ${closed ? "" : `<button class="${i === 0 ? "primary" : "outline"}" style="width:100%;margin-top:4px" data-repay="${esc(x.key)}" ${L.member_left ? "disabled" : ""}>${x.role === "payer" ? "我已轉帳" : "確認收到"}</button>`}</section>`).join("") : ""}
   <h2>全部轉帳</h2><section class="card">${r.rows.map((x) => `<div class="row"><span>${esc(x.from_name)} → ${esc(x.to_name)}${state.changedRows?.has(x.key) ? ` <span class="tag">收款人變了</span>` : ""}<br><span class="sub">${x.status === "open" ? "未完成" : rowText(x)}</span></span><button data-copy="${x.owed}" aria-label="複製金額">${money(x.owed || x.paid, cur)}<span class="sub copied"></span></button></div>`).join("") || `<div class="sub">全部結清</div>`}</section>
-  <button class="ghost" data-act="remind" style="width:100%" ${fromGroup ? "" : "disabled"}>在群組提醒大家</button>${fromGroup ? "" : `<div class="sub" style="text-align:center">從群組打開網頁才能提醒大家</div>`}`;
+  <button class="ghost" data-act="remind" style="width:100%" ${fromGroup && !closed ? "" : "disabled"}>在群組提醒大家</button>${fromGroup || closed ? "" : `<div class="sub" style="text-align:center">從群組打開網頁才能提醒大家</div>`}`;
 }
 
 function repayDialog(key) {
   const x = state.settle.rows.find((y) => y.key === key), cur = state.settle.settle;
   const title = x.role === "payer" ? `你要轉給${esc(x.to_name)}` : `${esc(x.from_name)} 轉給你`;
-  $("dlg").innerHTML = `<dialog open><div>${title}</div><input class="field" id="repayAmt" inputmode="decimal" value="${num(x.owed, cur).replace(/,/g, "")}"><div class="err" id="repayErr"></div>
-  <div class="acts"><button class="outline" data-act="cancel">取消</button><button class="primary" style="width:auto;padding:0 18px" data-confirm="${esc(key)}" data-seen="${x.owed}">確認</button></div></dialog>`;
+  openDialog(`<div class="dlgtitle">${title}</div><input class="field" id="repayAmt" inputmode="decimal" value="${num(x.owed, cur).replace(/,/g, "")}"><div class="err" id="repayErr"></div>
+  <div class="acts"><button class="outline" data-act="cancel">取消</button><button class="primary" style="width:auto;padding:0 18px;margin-top:0" data-confirm="${esc(key)}" data-seen="${x.owed}">確認</button></div>`);
 }
 
 // ---------- books ----------
@@ -316,10 +359,10 @@ async function books() {
   const r = await api("/books"); const cur = r.settle;
   const cur0 = r.books.filter((b) => b.status === "active"), old = r.books.filter((b) => b.status !== "active");
   const netText = (n) => n > 0 ? `你可以收回 ${num(n, cur)}` : n < 0 ? `你要付 ${num(-n, cur)}` : "你已結清";
-  return `<h2>進行中</h2>${cur0.map((b) => `<section class="card"><div style="display:flex;justify-content:space-between"><b>${esc(b.name)}</b>${b.current && L.can_write ? `<button data-act="closeMenu" aria-label="更多">⋯</button>` : ""}</div>
-    <div class="sub">${b.people} 人・${b.count} 筆・總花費 ${money(b.total, cur)}</div><div>${netText(b.net)}</div><button class="outline" data-book="${esc(b.token)}">打開</button></section>`).join("") || `<div class="sub">沒有進行中的帳本</div>`}
-  <h2>之前的帳本</h2>${old.map((b) => `<button class="row" data-book="${esc(b.token)}"><span><b>${esc(b.name)}</b><br><span class="sub">${b.people} 人・${money(b.total, cur)}・${esc(b.date.slice(0, 7).replace("-", "/"))}</span></span><span class="tag">${b.status === "deleted" ? "已刪除" : "已結清"}</span></button>`).join("")}
-  <p class="sub">帳本切換屬於次要導覽，所以從每頁左上角的帳本名稱進來，不放在底部導覽。舊帳本只能看。開新帳本在 LINE 群組裡打「開帳」。</p>`;
+  return `<h2>進行中</h2>${cur0.map((b) => `<section class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(b.name)}</b>${b.current && L.can_write ? `<button data-act="closeMenu" aria-label="更多">⋯</button>` : ""}</div>
+    <div class="sub">${b.people} 人・${b.count} 筆・總花費 ${money(b.total, cur)}</div><div>${netText(b.net)}</div><button class="outline" style="margin-top:12px" data-book="${esc(b.token)}">打開</button></section>`).join("") || `<div class="sub">沒有進行中的帳本</div>`}
+  <h2>之前的帳本</h2>${old.length ? `<section class="card">${old.map((b) => `<button class="row" data-book="${esc(b.token)}"><span><b>${esc(b.name)}</b><br><span class="sub">${b.people} 人・${money(b.total, cur)}・${esc(b.date.slice(0, 7).replace("-", "/"))}</span></span><span class="tag">${b.status === "deleted" ? "已刪除" : "已結清"}</span></button>`).join("")}</section>` : ""}
+  <p class="sub booknote">帳本切換屬於次要導覽，所以從每頁左上角的帳本名稱進來，不放在底部導覽。舊帳本只能看。開新帳本在 LINE 群組裡打「開帳」。</p>`;
 }
 
 // ---------- log ----------
@@ -374,9 +417,34 @@ function logHtml(rows, cur) {
   <p class="sub">只能新增，不能修改或刪除；跟聊天室打「紀錄」看到的是同一份。</p>`;
 }
 
+// ---------- modal dialogs ----------
+// All <dialog>s go through here: showModal() traps focus and gives Esc +
+// backdrop for free. Re-opening replaces the previous dialog; Esc/backdrop
+// just discard it (split/repay state is only applied on their confirm buttons).
+function openDialog(html) {
+  closeDialog();
+  $("dlg").innerHTML = `<dialog tabindex="-1">${html}</dialog>`;
+  const d = document.querySelector("#dlg dialog");
+  d.addEventListener("close", () => { if (d.isConnected) $("dlg").innerHTML = ""; });
+  d.showModal();
+  d.focus({ preventScroll: true });
+}
+function closeDialog() {
+  const d = document.querySelector("#dlg dialog");
+  if (d?.open) d.close();
+  $("dlg").innerHTML = "";
+}
+// Disable a submit button while its request is in flight (double-tap guard).
+function pending(b) { if (!b || b.disabled) return true; b.disabled = true; return false; }
+
 // ---------- events ----------
 document.addEventListener("click", async (ev) => {
-  if (ev.target.classList?.contains("scrim") && state.datePick) { state.datePick = null; $("dlg").innerHTML = ""; return; }
+  if (ev.target.classList?.contains("scrim") && state.datePick) { state.datePick = null; closeDialog(); return; }
+  if (ev.target.tagName === "DIALOG") {
+    const r = ev.target.getBoundingClientRect();
+    if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) closeDialog();
+    return;
+  }
   const b = ev.target.closest("button"); if (!b || !L) return;
   const ds = b.dataset;
   try {
@@ -384,7 +452,7 @@ document.addEventListener("click", async (ev) => {
       if (ds.go === "add") { const why = blockedWrite(); if (why) { toast = why; render(); return; } state.form = null; state.entry = null; }
       if (ds.go === "back") { state.form = null; state.entry = null; page = state.back ?? "overview"; }
       else { state.back = page; page = ds.go; }
-      toast = ""; return render();
+      toast = ""; await render(); if (page === "overview") bgRefresh(); return;
     }
     if (ds.act === "theme") return toggleTheme();
     if (ds.open) { state.entry = await api(`/entries/${ds.open}`); state.form = null; state.conflict = false; state.back = page; page = "edit"; return render(); }
@@ -397,32 +465,38 @@ document.addEventListener("click", async (ev) => {
     if (ds.act === "currency") { const d = collect(); const list = L.currencies; d.currency = list[(list.indexOf(d.currency) + 1) % list.length]; return render(); }
     if (ds.act === "split") {
       collect();
-      $("dlg").innerHTML = `<dialog open><div>哪些人分攤</div>${L.in_members.map((m) => `<label class="row"><span>${esc(m.name)}</span><input type="checkbox" data-part="${m.id}" ${state.form.participants.includes(m.id) ? "checked" : ""}></label>`).join("")}<div class="acts"><button class="outline" data-act="splitOk">好</button></div></dialog>`;
+      openDialog(`<div class="dlgtitle">哪些人分攤</div>${L.in_members.map((m) => `<label class="row"><span>${esc(m.name)}</span><input type="checkbox" data-part="${m.id}" ${state.form.participants.includes(m.id) ? "checked" : ""}></label>`).join("")}<div class="acts"><button class="outline" data-act="splitOk">好</button></div>`);
       return;
     }
-    if (ds.act === "splitOk") { const ids = [...document.querySelectorAll("[data-part]")].filter((c) => c.checked).map((c) => Number(c.dataset.part)); if (ids.length) state.form.participants = ids; $("dlg").innerHTML = ""; return render(); }
+    if (ds.act === "splitOk") { const ids = [...document.querySelectorAll("[data-part]")].filter((c) => c.checked).map((c) => Number(c.dataset.part)); if (ids.length) state.form.participants = ids; closeDialog(); return render(); }
     if (ds.act === "dateOpen") { collect(); const p = twParts(state.form.spent_at); state.datePick = { ...p }; dateSheet(); return; }
-    if (ds.act === "dateCancel") { state.datePick = null; $("dlg").innerHTML = ""; return; }
+    if (ds.act === "dateCancel") { state.datePick = null; closeDialog(); return; }
     if (ds.act === "datePrev" || ds.act === "dateNext") { const p = state.datePick; readTime(p); p.m += ds.act === "dateNext" ? 1 : -1; if (p.m > 12) { p.m = 1; p.y++; } if (p.m < 1) { p.m = 12; p.y--; } const days = new Date(Date.UTC(p.y, p.m, 0)).getUTCDate(); if (p.d > days) p.d = days; dateSheet(); return; }
     if (ds.day) { const p = state.datePick; readTime(p); p.d = Number(ds.day); dateSheet(); return; }
     if (ds.act === "dateDone") {
       const p = state.datePick; readTime(p);
       const iso = twIso(p.y, p.m, p.d, p.hh, p.mm);
       if (Date.parse(iso) > Date.now() + 60000) { $("dateSheetErr").textContent = "日期不能是未來"; $("dateSheetErr").className = "hint err"; return; }
-      state.form.spent_at = iso; state.datePick = null; $("dlg").innerHTML = ""; return render();
+      state.form.spent_at = iso; state.datePick = null; closeDialog(); return render();
     }
-    if (ds.act === "save") return save();
+    if (ds.act === "save") return save(b);
     if (ds.act === "reload") { state.entry = await api(`/entries/${state.entry.no}`); state.form = null; state.conflict = false; return render(); }
-    if (ds.act === "menu") { $("dlg").innerHTML = `<dialog open><button class="row" data-act="askDelete">刪除</button></dialog>`; return; }
-    if (ds.act === "askDelete") { const e = state.entry; $("dlg").innerHTML = `<dialog open><div>要刪除 #${e.no} ${esc(e.item ?? "還款")}嗎？</div><div class="sub">刪除後會留在更動紀錄裡。</div><div class="acts"><button class="outline" data-act="cancel">取消</button><button class="outline" data-act="doDelete">刪除</button></div></dialog>`; return; }
-    if (ds.act === "doDelete") { await api(`/entries/${state.entry.no}`, { method: "DELETE" }); $("dlg").innerHTML = ""; state.entry = null; state.form = null; page = "entries"; return render(); }
-    if (ds.act === "cancel") { $("dlg").innerHTML = ""; return; }
+    if (ds.act === "menu") { openDialog(`<button class="row danger" data-act="askDelete">刪除</button><button class="row" data-act="cancel">取消</button>`); return; }
+    if (ds.act === "askDelete") { const e = state.entry; openDialog(`<div class="dlgtitle">要刪除 #${e.no} ${esc(e.item ?? "還款")}嗎？</div><div class="sub">刪除後會留在更動紀錄裡。</div><div class="acts"><button class="outline" data-act="cancel">取消</button><button class="outline danger" data-act="doDelete">刪除</button></div>`); return; }
+    if (ds.act === "doDelete") {
+      if (pending(b)) return;
+      try { await api(`/entries/${state.entry.no}`, { method: "DELETE" }); }
+      catch (err) { b.disabled = false; alert(err.message); return; }
+      closeDialog(); state.entry = null; state.form = null; L.entry_count = Math.max(0, L.entry_count - 1); page = "entries"; return render();
+    }
+    if (ds.act === "cancel") { closeDialog(); return; }
     if (ds.repay) { const why = blockedWrite(); if (why) { toast = why; return render(); } return repayDialog(ds.repay); }
     if (ds.confirm) {
-      try { await api("/repay", { method: "POST", body: JSON.stringify({ key: ds.confirm, amount: $("repayAmt").value, seen_owed: Number(ds.seen) }) }); $("dlg").innerHTML = ""; state.updated = ""; return render(); }
+      if (pending(b)) return;
+      try { await api("/repay", { method: "POST", body: JSON.stringify({ key: ds.confirm, amount: $("repayAmt").value, seen_owed: Number(ds.seen) }) }); closeDialog(); state.updated = ""; return render(); }
       catch (err) {
-        if (err.data?.stale) { $("dlg").innerHTML = ""; state.updated = hm(new Date().toISOString()); return render(); }
-        $("repayErr").textContent = err.message;
+        if (err.data?.stale) { closeDialog(); state.updated = hm(new Date().toISOString()); return render(); }
+        b.disabled = false; $("repayErr").textContent = err.message;
       }
       return;
     }
@@ -433,25 +507,50 @@ document.addEventListener("click", async (ev) => {
       return;
     }
     if (ds.act === "remind") { await liff.sendMessages([{ type: "text", text: state.settle.reminder }]); return; }
-    if (ds.act === "closeMenu") { $("dlg").innerHTML = `<dialog open><button class="row" data-act="askClose">結清這本帳</button></dialog>`; return; }
-    if (ds.act === "askClose") { const open = (await api("/settle")).rows.filter((x) => !x.done).length; $("dlg").innerHTML = `<dialog open><div>要結清這本帳嗎？</div><div class="sub">還有 ${open} 筆轉帳沒完成。結清後只能看，不能再改。</div><div class="acts"><button class="outline" data-act="cancel">取消</button><button class="outline" data-act="doClose">結清</button></div></dialog>`; return; }
-    if (ds.act === "doClose") { await api("/close", { method: "POST", body: "{}" }); $("dlg").innerHTML = ""; return render(); }
-    if (ds.book) { token = ds.book; localStorage.setItem("sb_l", token); page = "overview"; state = {}; return render(); }
+    if (ds.act === "closeMenu") { openDialog(`<button class="row" data-act="askClose">結清這本帳</button><button class="row" data-act="cancel">取消</button>`); return; }
+    if (ds.act === "askClose") { if (pending(b)) return; let open; try { open = (await api("/settle")).rows.filter((x) => !x.done).length; } catch (err) { b.disabled = false; throw err; } openDialog(`<div class="dlgtitle">要結清這本帳嗎？</div><div class="sub">還有 ${open} 筆轉帳沒完成。結清後只能看，不能再改。</div><div class="acts"><button class="outline" data-act="cancel">取消</button><button class="outline danger" data-act="doClose">結清</button></div>`); return; }
+    if (ds.act === "doClose") {
+      if (pending(b)) return;
+      try { await api("/close", { method: "POST", body: "{}" }); }
+      catch (err) { b.disabled = false; alert(err.message); return; }
+      closeDialog(); L.ledger_status = "archived"; L.can_write = false; return render();
+    }
+    if (ds.book) {
+      if (pending(b)) return;
+      const prev = token; token = ds.book;
+      try { await fetchLedger(); }
+      catch (err) { if (token !== ds.book) return; token = prev; b.disabled = false; toast = err.message; return render(); }
+      if (token !== ds.book) return;   // another book switch superseded this one
+      localStorage.setItem("sb_l", token); page = "overview"; state = {}; toast = ""; return render();
+    }
   } catch (err) { toast = err.message; render(); }
 });
 
-let qt;
+let qTimer, parseTimer, searchSeq = 0, parseSeq = 0;
 document.addEventListener("input", async (ev) => {
   if ((ev.target.id === "dateHour" || ev.target.id === "dateMin") && state.datePick) { const p = state.datePick; readTime(p); const future = Date.parse(twIso(p.y, p.m, p.d, p.hh, p.mm)) > Date.now() + 60000; const el = $("dateSheetErr"); el.textContent = future ? "日期不能是未來" : "可以選今天或過去的日期來補記"; el.className = future ? "hint err" : "hint"; return; }
-  if (ev.target.id === "q") { state.filter.q = ev.target.value; clearTimeout(qt); qt = setTimeout(async () => { const pos = ev.target.selectionStart; await render(); const q = $("q"); q.focus(); q.setSelectionRange(pos, pos); }, 250); }
+  if (ev.target.id === "q") {
+    state.filter.q = ev.target.value;
+    const seq = ++searchSeq, pos = ev.target.selectionStart;
+    clearTimeout(qTimer);
+    qTimer = setTimeout(async () => {
+      if (seq !== searchSeq) return;
+      await render();   // paintSeq inside render drops stale responses
+      if (seq !== searchSeq || page !== "entries") return;
+      const q = $("q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); }
+    }, 250);
+  }
   if (ev.target.id === "amount") { const btn = document.querySelector("[data-act=save]"); if (btn) btn.disabled = !ev.target.value.trim();
     const lab = $("splitSub"); if (lab && state.form) { state.form.amount = ev.target.value.trim(); lab.textContent = splitSub(state.form); } }
   if (ev.target.id === "item" && page === "add") {
-    clearTimeout(qt);
-    const text = ev.target.value;
+    clearTimeout(parseTimer);
+    const text = ev.target.value, seq = ++parseSeq;
     if (!/\s/.test(text.trim())) { state.quickErr = ""; const el = $("quickErr"); if (el) el.textContent = ""; return; }
-    qt = setTimeout(async () => {
-      const r = await api("/parse", { method: "POST", body: JSON.stringify({ text }) });
+    parseTimer = setTimeout(async () => {
+      let r;
+      try { r = await api("/parse", { method: "POST", body: JSON.stringify({ text }) }); }
+      catch { return; }
+      if (seq !== parseSeq) return;   // a newer keystroke superseded this parse
       const el = $("quickErr");
       if ($("item")?.value !== text) return;
       if (!r.ok) { state.quickErr = /\d/.test(text) ? r.error : ""; if (el) el.textContent = state.quickErr; return; }
@@ -461,7 +560,9 @@ document.addEventListener("input", async (ev) => {
       if (r.payer_id) d.payer_id = r.payer_id;
       if (r.participants) d.participants = r.participants;
       if (r.category) d.category = r.category;
-      await render(); const it = $("item"); if (it) { it.focus(); it.setSelectionRange(it.value.length, it.value.length); }
+      await render();
+      if (seq !== parseSeq) return;
+      const it = $("item"); if (it) { it.focus(); it.setSelectionRange(it.value.length, it.value.length); }
     }, 300);
   }
 });
@@ -479,7 +580,9 @@ window.addEventListener("scroll", async () => {
   loadingMore = true;
   try {
     const f = state.logf;
-    const r = await api(`/log?actor=${encodeURIComponent(f.actor)}&kind=${f.kind}&before=${state.logNext}`);
+    const actor = f.actor, kind = f.kind;
+    const r = await api(`/log?actor=${encodeURIComponent(actor)}&kind=${kind}&before=${state.logNext}`);
+    if (page !== "log" || state.logf.actor !== actor || state.logf.kind !== kind) return;
     state.logRows = state.logRows.concat(r.log); state.logNext = r.next_before;
     const more = $("logMore");
     $("app").innerHTML = logHtml(state.logRows, r.settle) + `<div id="logMore" class="sub" style="text-align:center">${r.next_before ? "往下捲載入更多" : ""}</div>`;

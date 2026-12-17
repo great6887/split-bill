@@ -402,16 +402,15 @@ async function close(db, st, me, now) {
 
 async function books(db, st, me) {
   const rows = await db.all("SELECT * FROM ledgers WHERE group_id=? ORDER BY id DESC", st.ledger.group_id);
-  const out = [];
-  for (const l of rows) {
+  const out = (await Promise.all(rows.map(async (l) => {
     const m = await db.first("SELECT * FROM members WHERE ledger_id=? AND line_user_id=?", l.id, me.line_user_id);
-    if (!m) continue;
+    if (!m) return null;
     if (!l.web_token) { l.web_token = newToken(); await db.prep("UPDATE ledgers SET web_token=? WHERE id=?", l.web_token, l.id).run(); }
     const s = await load(db, l);
     const rep = report(s);
-    out.push({ token: l.web_token, name: l.name, status: l.status, people: s.members.length, count: s.live.length, total: rep.total,
-      date: l.created_at, net: rep.rows.get(m.id)?.net ?? 0, current: l.id === st.ledger.id, member_status: m.status });
-  }
+    return { token: l.web_token, name: l.name, status: l.status, people: s.members.length, count: s.live.length, total: rep.total,
+      date: l.created_at, net: rep.rows.get(m.id)?.net ?? 0, current: l.id === st.ledger.id, member_status: m.status };
+  }))).filter(Boolean);
   return { books: out, settle: st.settle };
 }
 
@@ -440,10 +439,15 @@ export async function handleApi(request, env, url) {
   const now = (env.clock?.() ?? new Date()).toISOString();
   try {
     const auth = request.headers.get("authorization") ?? "";
-    const uid = await verifyIdToken(env, auth.startsWith("Bearer ") ? auth.slice(7) : "");
-    if (!uid) return json({ error: "請重新登入" }, 401);
     const token = url.searchParams.get("l") ?? "";
-    const ledger = token ? await db.first("SELECT * FROM ledgers WHERE web_token=?", token) : null;
+    // Verify (a LINE round-trip) and the ledger lookup run in parallel, but
+    // the error order is unchanged: 401 before 403, and a bad token learns
+    // nothing about whether the ledger exists.
+    const [uid, ledger] = await Promise.all([
+      verifyIdToken(env, auth.startsWith("Bearer ") ? auth.slice(7) : ""),
+      token ? db.first("SELECT * FROM ledgers WHERE web_token=?", token) : null,
+    ]);
+    if (!uid) return json({ error: "請重新登入" }, 401);
     if (!ledger) return json({ error: NOT_YOURS[0], lines: NOT_YOURS }, 403);
     const st = await load(db, ledger);
     const me = st.members.find((m) => m.line_user_id && m.line_user_id === uid);

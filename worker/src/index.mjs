@@ -39,5 +39,14 @@ async function serveApp(request, env, url) {
   }
   if (body == null) return new Response("not found", { status: 404 });
   if (f === "index.html") body = body.replace("<!--LIFF_ID-->", `<script>window.LIFF_ID=${JSON.stringify(env.LIFF_ID ?? "")};</script>`);
-  return new Response(body, { headers: { "content-type": TYPES[f.split(".").pop()], "cache-control": "no-cache" } });
+  // no-cache + ETag: browsers revalidate every load, unchanged files cost a
+  // 304 with no body instead of re-downloading app.js/liff.js. Hash the final
+  // body (index.html includes the injected LIFF_ID).
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+  const etag = `"${[...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32)}"`;
+  const headers = { "content-type": TYPES[f.split(".").pop()], "cache-control": "no-cache", etag };
+  const inm = request.headers.get("if-none-match");
+  if (inm && inm.split(",").some((t) => { const v = t.trim().replace(/^W\//, ""); return v === "*" || v === etag; }))
+    return new Response(null, { status: 304, headers });
+  return new Response(body, { headers });
 }

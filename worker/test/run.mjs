@@ -698,6 +698,31 @@ for (const state of ["never opened", "after 刪帳本"]) {
   check("web", "T-WEB-07 archived ledger still readable", r.status === 200 && r.j.ledger_status === "archived" && r.j.can_write === false);
   const chatView = textOf(await sim.chat("小明", "看帳"));
   check("web", "R-WEB-40 chat 看帳 reflects web edit (total 1200)", chatView.includes("總花費 NT$1,200"), chatView);
+  // verify/ledger lookup run in parallel but 401 still wins over 403 (no existence leak)
+  r = await api("GET", "/ledger", "bad-token", null, "guessed-token");
+  check("web", "bad ID token + guessed ledger token -> 401, not 403", r.status === 401, JSON.stringify(r.j));
+  r = await api("GET", "/books", "tok-ming");
+  check("web", "/books lists the archived book with its token", r.status === 200 && r.j.books.length === 1
+    && r.j.books[0].status === "archived" && r.j.books[0].token === token, JSON.stringify(r.j));
+}
+
+// ---------- static app: ETag revalidation ----------
+{
+  const worker = (await import("../src/index.mjs")).default;
+  const get = (path, headers = {}) => worker.fetch(new Request("https://bot.example" + path, { headers }), {});
+  const first = await get("/app/app.js");
+  const etag = first.headers.get("etag");
+  check("static", "app.js served with ETag + no-cache", first.status === 200 && !!etag
+    && first.headers.get("cache-control") === "no-cache", etag);
+  const second = await get("/app/app.js", { "if-none-match": etag });
+  check("static", "If-None-Match hit -> 304 with empty body", second.status === 304 && (await second.text()) === "");
+  const stale = await get("/app/app.js", { "if-none-match": '"stale-etag"' });
+  check("static", "If-None-Match miss -> 200 full body", stale.status === 200 && (await stale.text()).length > 1000);
+  const idx = await get("/app");
+  const idxBody = await idx.text();
+  check("static", "index.html no-cache + ETag + viewport-fit + skeleton",
+    idx.headers.get("cache-control") === "no-cache" && !!idx.headers.get("etag")
+    && idxBody.includes("viewport-fit=cover") && idxBody.includes("sk-wrap"));
 }
 
 console.log(`\n${Object.entries(sections).map(([k, v]) => `${k} ${v.ok}/${v.ok + v.bad}`).join("　")}`);
