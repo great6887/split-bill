@@ -8,6 +8,18 @@ compatibility_date = "2025-01-01"
 #   npx wrangler secret put LINE_CHANNEL_SECRET
 #   npx wrangler secret put LINE_CHANNEL_ACCESS_TOKEN
 # The code reads env.LINE_CHANNEL_SECRET and env.LINE_CHANNEL_ACCESS_TOKEN.
+#
+# Web (LIFF) ids are NOT secrets, but they are required or the web API rejects
+# everyone (401) and chat replies carry no web link. Uncomment and fill in:
+#   LIFF_ID         = the LIFF app id, format 1234567890-AbCdEfGh
+#                     (LINE Developers Console -> LINE Login channel -> LIFF tab)
+#   LIFF_CHANNEL_ID = that LINE Login channel's numeric Channel ID (digits only,
+#                     e.g. "1234567890"). It is NOT the LIFF ID and NOT the
+#                     Messaging API channel id. The Login channel must sit under
+#                     the same provider as the Messaging API channel.
+#[vars]
+#LIFF_ID = "1234567890-AbCdEfGh"
+#LIFF_CHANNEL_ID = "1234567890"
 
 [[d1_databases]]
 binding = "DB"                 # the code uses env.DB

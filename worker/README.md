@@ -17,7 +17,7 @@ LINE 群組分帳機器人：Cloudflare Worker + D1。純 JS（ES module），�
 
 ## 本機執行
     npm test              # 或 node --no-warnings test/run.mjs（需要 Node 24+，用 node:sqlite）
-QA fixtures（fixtures_money.json 的 M1～M19、chat_corpus.tsv）不在 repo 裡：放進 test/fixtures/，或用 SPLIT_BILL_QA_DIR=/path/to/qa npm test 指定資料夾。缺檔時這兩段會明確印出 SKIPPED 並跳過，其餘測試照常跑。見 test/fixtures/README.md。
+QA fixtures（fixtures_money.json 的 M1～M19、chat_corpus.tsv）不在 repo 裡：放進 test/fixtures/，或用 SPLIT_BILL_QA_DIR=/path/to/qa npm test 指定資料夾。缺檔時這兩段會明確印出 SKIPPED 並跳過、其餘測試照常跑，但整體以非零 exit code 結束；明知是部分測試時用 SPLIT_BILL_ALLOW_SKIP_FIXTURES=1 npm test。見 test/fixtures/README.md。
     npm run sim           # 重播 sim/demo.txt；也可 node --no-warnings sim/simulator.mjs 你的腳本.txt
 腳本格式：用戶: 訊息、用戶: @postback act=undo&no=1、@redeliver（重送上一個事件）、@badsig。
 
@@ -40,14 +40,20 @@ QA fixtures（fixtures_money.json 的 M1～M19、chat_corpus.tsv）不在 repo �
        npx wrangler secret put LINE_CHANNEL_ACCESS_TOKEN
    來源：LINE Developers Console 的 channel。Channel secret 在 Basic settings；Channel access token 在 Messaging API 分頁（Issue）。
    程式讀的就是 env.LINE_CHANNEL_SECRET 和 env.LINE_CHANNEL_ACCESS_TOKEN。
-5. 部署：
+5. 設定網頁版（LIFF）兩個 id，缺了網頁 API 會全部 401、「看帳」也不附連結：
+   - 在 LINE Developers Console、與 Messaging API **同一個 provider** 下建 LINE Login channel，在它下面加 LIFF app，Endpoint URL 先填第 6 步部署後的 Worker 網址（https://split-bill.<你的子網域>.workers.dev/app），先部署一次拿到網址再回來填也可以。
+   - 打開 wrangler.toml，取消 `[vars]` 註解並填入：
+     - `LIFF_ID`：LIFF app 的 id，格式 `1234567890-AbCdEfGh`（Login channel 的 LIFF 分頁）。
+     - `LIFF_CHANNEL_ID`：該 LINE Login channel 的 Channel ID，**純數字**（例如 `"1234567890"`）。它不是 LIFF ID，也不是 Messaging API 的 channel id，兩者不要填反。
+   - 這兩個不是密鑰，放 wrangler.toml 的 [vars] 即可；Channel secret／access token 仍照第 4 步用 `wrangler secret put`，不要寫進檔案。
+6. 部署：
        npx wrangler deploy
-   記下網址，格式 https://split-bill.<你的子網域>.workers.dev 。
-6. LINE 設定：
+   記下網址，格式 https://split-bill.<你的子網域>.workers.dev 。若 LIFF Endpoint URL 還沒填，現在回 LINE Developers Console 補上（網址 + `/app`）。
+7. LINE 設定：
    - LINE Official Account Manager：設定 → 回應設定：關閉「自動回應訊息」，開啟「Webhook」；聊天模式可保持。
    - 設定 → 帳號設定：允許「加入群組或多人聊天」（讓機器人能被邀進群組）。
-   - LINE Developers Console → Messaging API：Webhook URL 填第 5 步的網址，按 Verify（應顯示 Success），開啟 Use webhook。
-7. 把機器人加為好友，邀進測試群組，照下面清單檢查。
+   - LINE Developers Console → Messaging API：Webhook URL 填第 6 步的網址，按 Verify（應顯示 Success），開啟 Use webhook。
+8. 把機器人加為好友，邀進測試群組，照下面清單檢查。
 
 ### 上線後檢查清單（smoke test）
 - [ ] LINE 的 Verify 顯示 Success（代表簽章與網址正確）。

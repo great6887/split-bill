@@ -40,5 +40,6 @@
 - [x] 聊天室 03 T-01～T-13 已實作並驗收（見 04 最新段落；139 項通過 136、部分通過 1、待部署 2）
 - [ ] 部署：LINE 金鑰、Cloudflare、LINE Login channel（LIFF），由冠達在私訊完成
 - [x] `npm test` 可在乾淨 clone 跑：QA fixtures 改放 `worker/test/fixtures/` 或以 `SPLIT_BILL_QA_DIR` 指定，缺檔明確跳過該兩段（2026-12-17）
+- [x] 部署前補測試（2026-12-17，muse/continue-unfinished）：14 項新功能回歸、web API 自動化、多群組隔離進 `worker/test/run.mjs`（246 項檢查）；fixtures/corpus 缺檔時 `npm test` 非零退出（`SPLIT_BILL_ALLOW_SKIP_FIXTURES=1` 才允許跳過）；memberLeft 標記離開、確認卡綁帳本 id；部署文件補 LIFF_ID／LIFF_CHANNEL_ID。詳見 04「部署前補測試」段
 
 深色模式：預設跟著系統，右上角保留「深淺」切換，選過就記在這支手機。

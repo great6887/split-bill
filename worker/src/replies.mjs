@@ -46,7 +46,7 @@ export function pickCard(p) {
   // T-07 (R-SPL-03): plain text + one Quick Reply, no Flex. p.shareText is the U-R5 per-person line.
   return { type: "text", text: [`#${p.no} ${p.item}　要誰分？`, "目前全員均分", p.shareText ?? `每人 ${money(p.share, p.settleCur)}`,
     wrapList("成員：", p.names), "只要部分人分，直接打：", `#${p.no} 不含 ${a}`, `#${p.no} 只有 ${a} ${b}`].join("\n"),
-    quickReply: { items: [{ type: "action", action: { type: "postback", label: "全員均分", data: `act=pickall&no=${p.no}` } }] } };
+    quickReply: { items: [{ type: "action", action: { type: "postback", label: "全員均分", data: `act=pickall&no=${p.no}&lid=${p.lid}` } }] } };
   return { type: "flex", altText: `#${p.no} ${p.item}：要誰分攤？打 #${p.no} 不含 ${a}`, contents: { type: "bubble", size: "mega",
     body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "16px", contents: [
       t(`#${p.no}　${p.item}`, { weight: "bold", size: "lg" }),
@@ -58,7 +58,7 @@ export function pickCard(p) {
       t(`#${p.no} 只有 ${a} ${b}`, { weight: "bold" }),
     ] },
     footer: { type: "box", layout: "vertical", paddingAll: "12px", contents: [
-      { type: "button", style: "secondary", height: "sm", action: { type: "postback", label: "全員均分", data: `act=pickall&no=${p.no}` } } ] } } };
+      { type: "button", style: "secondary", height: "sm", action: { type: "postback", label: "全員均分", data: `act=pickall&no=${p.no}&lid=${p.lid}` } } ] } } };
 }
 
 export const taipeiTime = (iso) => new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ").replace("-", "/");
@@ -73,7 +73,7 @@ export function expenseText(e, shareText, icon = "✅") {
   if (!e.splitAll) lines.push(wrapList("分攤：", e.splitNames));
   lines.push(shareText, `分類：${e.category}`);
   return { type: "text", text: lines.join("\n"),
-    quickReply: { items: [["全員均分", `act=pickall&no=${e.no}`], ["選人分攤", `act=pick&no=${e.no}`], ["記錯了，取消", `act=undo&no=${e.no}`]]
+    quickReply: { items: [["全員均分", `act=pickall&no=${e.no}&lid=${e.lid}`], ["選人分攤", `act=pick&no=${e.no}&lid=${e.lid}`], ["記錯了，取消", `act=undo&no=${e.no}&lid=${e.lid}`]]
       .map(([label, data]) => ({ type: "action", action: { type: "postback", label, data } })) } };
 }
 export function ledgerLines(b) {

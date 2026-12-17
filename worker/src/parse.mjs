@@ -13,7 +13,7 @@ export const parsePostback = (data) => {
   const p = new URLSearchParams(data ?? "");
   const act = p.get("act");
   if (!act) return null;
-  return { type: "postback", act, no: p.has("no") ? Number(p.get("no")) : null };
+  return { type: "postback", act, no: p.has("no") ? Number(p.get("no")) : null, lid: p.has("lid") ? Number(p.get("lid")) : null };
 };
 
 // 'num' | 'zero' (looks like a record with amount 0 -> error) | 'ignore'

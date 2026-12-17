@@ -6,8 +6,11 @@
 - `chat_corpus.tsv` — 聊天語料
 
 這兩個檔案目前不在 repo 裡。沒有它們時，`npm test` 會明確印出
-`SKIPPED SECTIONS: ...` 並跳過這兩段，其餘測試（unit、M7 不變量、errors、
-dedupe、signature、sources、behaviour、seg2/seg3、cap、dellog、probe4）照常跑。
+`SKIPPED SECTIONS: ...` 並跳過這兩段，其餘測試照常跑，但**整體以非零
+exit code 結束**（跳過不算通過，CI 不能因此綠燈）。明知是部分測試、仍要
+讓它以 0 結束時，明確設定：
+
+    SPLIT_BILL_ALLOW_SKIP_FIXTURES=1 npm test
 
 要跑完整版，二選一：
 

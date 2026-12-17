@@ -33,11 +33,12 @@ export class Sim {
   }
   base(user) {
     this.n++;
-    return { mode: "active", timestamp: this.tick, source: this.source(user), webhookEventId: `EVT${String(this.n).padStart(6, "0")}`,
+    return { mode: "active", timestamp: this.tick, source: this.source(user), webhookEventId: `EVT-${this.groupId}-${String(this.n).padStart(6, "0")}`,
       deliveryContext: { isRedelivery: false }, replyToken: `tok${this.n}` };
   }
   say(user, text) { return { ...this.base(user), type: "message", message: { type: "text", id: String(this.n), text } }; }
   postback(user, data) { return { ...this.base(user), type: "postback", postback: { data } }; }
+  memberLeft(user) { const ev = this.base(null); delete ev.replyToken; return { ...ev, type: "memberLeft", left: { members: [{ type: "user", userId: this.uid(user) }] } }; }
   redeliver(ev) { return { ...ev, deliveryContext: { isRedelivery: true } }; }
 
   async post(events, { sig, body } = {}) {
