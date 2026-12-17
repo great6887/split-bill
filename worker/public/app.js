@@ -230,19 +230,19 @@ function form(e) {
   const isPay = e?.kind === "pay";
   const ro = !L.can_write;
   const share = d.participants?.length ? "" : "";
-  if (isPay) return `<section class="card"><div class="sub">還款 ${esc(e.from)} → ${esc(e.to)}</div><input class="amt" id="amount" inputmode="decimal" value="${esc(d.amount)}" ${ro ? "disabled" : ""}><div class="sub" style="text-align:center">${esc(cur)}</div></section>
+  if (isPay) return `<section class="card amtcard"><div class="sub">還款 ${esc(e.from)} → ${esc(e.to)}</div><input class="amt" id="amount" inputmode="decimal" value="${esc(d.amount)}" ${ro ? "disabled" : ""}><div class="sub" style="text-align:center">${esc(cur)}</div></section>
     <section class="card"><div class="row"><span>付款人</span><select class="field" id="payFrom" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === e.from_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
     <div class="row"><span>收款人</span><select class="field" id="payTo" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === e.to_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
     ${dateRow(d, ro)}</section>
     ${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
     ${ro ? "" : `<div style="height:80px"></div><div class="savebar"><button class="primary" data-act="save">儲存修改</button></div>`}`;
   return `${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
-  <section class="card" style="text-align:center"><button class="chip" data-act="currency">${esc(d.currency)} ⌄</button><input class="amt" id="amount" inputmode="decimal" placeholder="0" value="${esc(d.amount)}" ${ro ? "disabled" : ""}>
+  <section class="card amtcard" style="text-align:center"><button class="chip" data-act="currency">${esc(d.currency)} ⌄</button><input class="amt" id="amount" inputmode="decimal" placeholder="0" value="${esc(d.amount)}" ${ro ? "disabled" : ""}>
   ${edit && d.currency !== cur ? `<div class="sub">約 ${money(e.converted, cur)}・匯率 ${esc(e.rate)}</div>` : ""}</section>
   <label class="itemfld"><span>內容</span><input class="field" id="item" aria-label="內容" aria-describedby="${edit ? "" : "hint1"}" value="${esc(d.item)}" ${ro ? "disabled" : ""}></label>
   ${edit ? "" : `<p class="hint" id="hint1">${SVG(`<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.1"/>`, 16)}也可以直接打：拉麵 4500 日圓 小明付</p><div class="err" id="quickErr">${esc(state.quickErr ?? "")}</div>`}
-  <h2>分類</h2><div class="cats">${CATS.map((c) => `<button data-category="${c}" class="${d.category === c ? "on" : ""}" ${ro ? "disabled" : ""}>${SVG(CAT_ICON[c], 24)}<small>${c}</small></button>`).join("")}</div>
-  <section class="card"><div class="payerfld" role="group" aria-label="誰付的"><span>誰付的</span><div class="pp">${L.in_members.map((m, i) => `<button type="button" data-payer="${m.id}" class="${m.id === d.payer_id ? "on" : ""}" aria-pressed="${m.id === d.payer_id}" ${ro ? "disabled" : ""}><span class="avatar pav">${esc([...m.name][0] ?? "")}</span>${esc(m.name)}</button>`).join("")}</div></div>
+  <h2 class="cath">分類</h2><div class="cats">${CATS.map((c) => `<button data-category="${c}" class="${d.category === c ? "on" : ""}" ${ro ? "disabled" : ""}>${SVG(CAT_ICON[c], 24)}<small>${c}</small></button>`).join("")}</div>
+  <section class="card paycard"><div class="payerfld" role="group" aria-label="誰付的"><span>誰付的</span><div class="pp">${L.in_members.map((m, i) => `<button type="button" data-payer="${m.id}" class="${m.id === d.payer_id ? "on" : ""}" aria-pressed="${m.id === d.payer_id}" ${ro ? "disabled" : ""}><span class="avatar pav">${esc([...m.name][0] ?? "")}</span>${esc(m.name)}</button>`).join("")}</div></div>
   <button class="row daterow splitrow" data-act="split" ${ro ? "disabled" : ""}><span class="dleft">${SVG('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>')}<span class="dtext"><b>怎麼分</b><small class="sub" id="splitSub">${splitSub(d)}</small></span></span>${SVG('<path d="M9 6l6 6-6 6"/>')}</button>
   ${dateRow(d, ro)}</section>
   ${edit ? `<p class="sub">${esc(e.recorder)} ${md(e.created_at)} ${hm(e.created_at)} 記・來自 ${e.source === "web" ? "網頁" : "LINE 聊天室"}・<button class="ghost" data-go="log">看更動紀錄</button></p>` : ""}

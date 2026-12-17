@@ -122,3 +122,49 @@ dialog::backdrop{background:rgba(0,0,0,.3)}
 .itemfld>span{display:block;font-weight:500;margin-bottom:6px}
 #hint1{display:flex;align-items:center;gap:6px;margin:6px 2px 0}
 #hint1 svg{stroke:currentColor;flex:none}
+
+/* T-WEB-39: on short screens the add/edit form compacts so the date row is
+   visible above the fixed save bar without scrolling. Same candidate-7 look,
+   tighter spacing; every tappable stays >= 44px. */
+@media (max-height:860px){
+  .top{padding:4px 20px}
+  .amtcard{margin:8px 0;padding:10px 16px}
+  .amtcard .amt{font-size:40px;line-height:1.15}
+  .itemfld{margin-top:8px}
+  .cath{margin:12px 0 6px}
+  .cats{gap:6px}
+  .cats button{min-height:56px;padding:6px 4px}
+  .paycard{margin:8px 0;padding:12px 16px}
+  .payerfld{padding:6px 0}
+  .payerfld>span{margin-bottom:6px}
+  .pp{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .pp::-webkit-scrollbar{display:none}
+  .pp button{flex:none}
+  .paycard .row{padding:8px 0}
+  .savebar{padding:8px 20px calc(8px + env(safe-area-inset-bottom))}
+  .savebar .primary{margin-top:0}
+}
+@media (max-height:700px){
+  .top{padding:2px 20px}
+  .amtcard{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0;padding:8px 12px}
+  .amtcard .chip{flex:none}
+  .amtcard .amt{flex:1;min-width:0;font-size:36px;min-height:44px}
+  .amtcard .sub{width:100%}
+  .itemfld{display:flex;align-items:center;gap:10px;margin-top:6px}
+  .itemfld>span{flex:none;margin-bottom:0}
+  .itemfld .field{flex:1;min-width:0}
+  #hint1{margin-top:4px;font-size:12px}
+  .cath{margin:8px 0 4px;font-size:14px}
+  .cats button{flex-direction:row;min-height:44px;gap:6px;padding:4px 2px}
+  .cats button svg{width:20px;height:20px}
+  .paycard{margin:6px 0;padding:8px 12px}
+  .payerfld{padding:4px 0}
+  .payerfld>span{margin-bottom:4px;font-size:13px}
+  .pp{gap:5px}
+  .pp button{gap:3px;padding:0 5px 0 3px;font-size:14px}
+  .pp .pav{width:18px;height:18px}
+  .paycard .row{padding:6px 0;min-height:44px}
+  .daterow .dtext{line-height:1.25}
+  .daterow b{font-size:15px}
+  .daterow small{font-size:12px}
+}

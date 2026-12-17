@@ -17,6 +17,7 @@ LINE 群組分帳機器人：Cloudflare Worker + D1。純 JS（ES module），�
 
 ## 本機執行
     npm test              # 或 node --no-warnings test/run.mjs（需要 Node 24+，用 node:sqlite）
+QA fixtures（fixtures_money.json 的 M1～M19、chat_corpus.tsv）不在 repo 裡：放進 test/fixtures/，或用 SPLIT_BILL_QA_DIR=/path/to/qa npm test 指定資料夾。缺檔時這兩段會明確印出 SKIPPED 並跳過，其餘測試照常跑。見 test/fixtures/README.md。
     npm run sim           # 重播 sim/demo.txt；也可 node --no-warnings sim/simulator.mjs 你的腳本.txt
 腳本格式：用戶: 訊息、用戶: @postback act=undo&no=1、@redeliver（重送上一個事件）、@badsig。
 

@@ -1,12 +1,21 @@
-// node test/run.mjs  — fixtures (split-bill-qa/fixtures_money.json), chat corpus, dedupe, signature, misc.
-import { readFileSync } from "node:fs";
+// node test/run.mjs  — fixtures (M1..M19), chat corpus, dedupe, signature, misc.
+// QA fixtures are not in this repo. Put fixtures_money.json + chat_corpus.tsv in
+// worker/test/fixtures/, or point SPLIT_BILL_QA_DIR at the folder holding them.
+// Missing files skip only those two sections (loudly); everything else still runs.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Sim } from "../sim/simulator.mjs";
 import { reportByName } from "../src/service.mjs";
 import { convert, parseRate, splitEqual } from "../src/money.mjs";
 import { HttpLineClient } from "../src/line.mjs";
 
-const QA = "/workspace/split-bill-qa/";
-const fixtures = JSON.parse(readFileSync(QA + "fixtures_money.json", "utf8"));
+const QA_DIR = process.env.SPLIT_BILL_QA_DIR || fileURLToPath(new URL("./fixtures/", import.meta.url));
+const fixturesPath = join(QA_DIR, "fixtures_money.json");
+const corpusPath = join(QA_DIR, "chat_corpus.tsv");
+const skipped = [];
+const fixtures = existsSync(fixturesPath) ? JSON.parse(readFileSync(fixturesPath, "utf8")) : null;
+if (!fixtures) skipped.push(`fixtures M1..M19 (no ${fixturesPath})`);
 let pass = 0, failed = 0;
 const NL = "這個群組還沒有帳本\n打「開帳 名稱」開始";
 const sections = {};
@@ -30,7 +39,7 @@ check("unit", "payer not participant: remainder to earliest-joined participants,
 check("unit", "payer not participant: remainder 2 goes to first two participants", eq([...splitEqual(1001, [3, 1, 2], 9)], [[3, 334], [1, 334], [2, 333]]));
 
 // ---------- fixtures M1..M10 through the webhook ----------
-const byId = Object.fromEntries(fixtures.cases.map((c) => [c.id, c]));
+const byId = Object.fromEntries((fixtures?.cases ?? []).map((c) => [c.id, c]));
 const flatten = (c) => c.base ? (({ members, ops }) => ({ members: members ?? c.members, ops: [...ops, ...(c.ops ?? [])] }))(flatten(byId[c.base])) : { members: c.members, ops: c.ops ?? [] };
 
 async function runCase(c) {
@@ -70,7 +79,7 @@ async function runCase(c) {
   return { sim, last };
 }
 
-for (const c of fixtures.cases) {
+for (const c of fixtures?.cases ?? []) {
   if (c.id.startsWith("M7")) continue;
   let r;
   if (c.id.startsWith("M10")) {
@@ -198,11 +207,12 @@ for (const c of fixtures.cases) {
   check("fixtures", "M7 看帳 shows total", view.includes("總花費"));
   check("fixtures", "M7 nets sum 0 / live count", rep.state.live.length === live.size);
 }
-{ const s = sections.fixtures; console.log(`fixtures: ${fixtures.cases.length} scenarios, ${s.ok}/${s.ok + s.bad} checks passed`); }
+{ const s = sections.fixtures; console.log(fixtures ? `fixtures: ${fixtures.cases.length} scenarios, ${s.ok}/${s.ok + s.bad} checks passed` : `fixtures: SKIPPED (M1..M19 not run; M7 invariants ${s.ok}/${s.ok + s.bad} still ran)`); }
 
 // ---------- chat corpus ----------
-{
-  const rows = readFileSync(QA + "chat_corpus.tsv", "utf8").split("\n").slice(1).filter(Boolean).map((l) => l.split("\t"));
+if (!existsSync(corpusPath)) { skipped.push(`chat corpus (no ${corpusPath})`); console.log("corpus: SKIPPED (chat_corpus.tsv not found)"); }
+else {
+  const rows = readFileSync(corpusPath, "utf8").split("\n").slice(1).filter(Boolean).map((l) => l.split("\t"));
   const sim = new Sim(); await sim.chat("小明", "開帳 語料"); await sim.chat("小美", "大家好"); await sim.chat("小明", "匯率 JPY 0.21");
   let amb = [];
   for (const [text, expected] of rows) {
@@ -463,5 +473,6 @@ for (const state of ["never opened", "after 刪帳本"]) {
 }
 
 console.log(`\n${Object.entries(sections).map(([k, v]) => `${k} ${v.ok}/${v.ok + v.bad}`).join("　")}`);
-console.log(failed ? `FAILED: ${failed} check(s)` : `ALL ${pass} CHECKS PASSED`);
+if (skipped.length) console.log(`SKIPPED SECTIONS: ${skipped.join("; ")} — set SPLIT_BILL_QA_DIR or add the files under worker/test/fixtures/ to run them.`);
+console.log(failed ? `FAILED: ${failed} check(s)` : `ALL ${pass} CHECKS PASSED${skipped.length ? " (with skipped sections above)" : ""}`);
 process.exit(failed ? 1 : 0);
