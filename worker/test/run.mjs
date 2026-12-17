@@ -800,7 +800,13 @@ for (const state of ["never opened", "after 刪帳本"]) {
   const second = await get("/app/app.js", { "if-none-match": etag });
   check("static", "If-None-Match hit -> 304 with empty body", second.status === 304 && (await second.text()) === "");
   const stale = await get("/app/app.js", { "if-none-match": '"stale-etag"' });
-  check("static", "If-None-Match miss -> 200 full body", stale.status === 200 && (await stale.text()).length > 1000);
+  const appJs = await stale.text();
+  check("static", "If-None-Match miss -> 200 full body", stale.status === 200 && appJs.length > 1000);
+  check("static", "amount input has no centered 0 placeholder (caret must not cross it)",
+    !appJs.includes('placeholder="0"') && appJs.includes('id="amount" inputmode="decimal" aria-label="金額"'));
+  check("static", "currency is a dropdown select, not tap-to-cycle",
+    appJs.includes('<select class="chip cursel" id="currencySel"') && appJs.includes("L.currencies.map")
+    && !appJs.includes('data-act="currency"'));
   const idx = await get("/app");
   const idxBody = await idx.text();
   check("static", "index.html no-cache + ETag + viewport-fit + skeleton",

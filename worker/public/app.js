@@ -270,14 +270,14 @@ function form(e) {
   const isPay = e?.kind === "pay";
   const ro = !L.can_write;
   const share = d.participants?.length ? "" : "";
-  if (isPay) return `<section class="card amtcard"><div class="sub">還款 ${esc(e.from)} → ${esc(e.to)}</div><input class="amt" id="amount" inputmode="decimal" value="${esc(d.amount)}" ${ro ? "disabled" : ""}><div class="sub" style="text-align:center">${esc(cur)}</div></section>
+  if (isPay) return `<section class="card amtcard"><div class="sub">還款 ${esc(e.from)} → ${esc(e.to)}</div><input class="amt" id="amount" inputmode="decimal" aria-label="金額" autocomplete="off" value="${esc(d.amount)}" ${ro ? "disabled" : ""}><div class="sub" style="text-align:center">${esc(cur)}</div></section>
     <section class="card"><div class="row"><span>付款人</span><select class="field" id="payFrom" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === e.from_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
     <div class="row"><span>收款人</span><select class="field" id="payTo" style="width:auto" ${ro ? "disabled" : ""}>${L.in_members.map((m) => `<option value="${m.id}" ${m.id === e.to_id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
     ${dateRow(d, ro)}</section>
     ${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
     ${ro ? "" : `<div style="height:8px"></div><div class="savebar"><button class="primary" data-act="save">儲存修改</button></div>`}`;
   return `${state.conflict ? `<div class="err">這筆剛被別人改過</div><button class="outline" data-act="reload">重新載入</button>` : ""}
-  <section class="card amtcard" style="text-align:center"><button class="chip" data-act="currency" ${ro ? "disabled" : ""}>${esc(d.currency)} ⌄</button><input class="amt" id="amount" inputmode="decimal" placeholder="0" value="${esc(d.amount)}" ${ro ? "disabled" : ""}>
+  <section class="card amtcard" style="text-align:center"><select class="chip cursel" id="currencySel" aria-label="幣別" ${ro ? "disabled" : ""}>${L.currencies.map((c) => `<option value="${c}" ${c === d.currency ? "selected" : ""}>${c}</option>`).join("")}</select><input class="amt" id="amount" inputmode="decimal" aria-label="金額" autocomplete="off" value="${esc(d.amount)}" ${ro ? "disabled" : ""}>
   ${edit && d.currency !== cur ? `<div class="sub">約 ${money(e.converted, cur)}・匯率 ${esc(e.rate)}</div>` : ""}</section>
   <label class="itemfld"><span>內容</span><input class="field" id="item" aria-label="內容" aria-describedby="${edit ? "" : "hint1"}" value="${esc(d.item)}" ${ro ? "disabled" : ""}></label>
   ${edit ? "" : `<p class="hint" id="hint1">${SVG(`<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.1"/>`, 16)}也可以直接打：拉麵 4500 日圓 小明付</p><div class="err" id="quickErr">${esc(state.quickErr ?? "")}</div>`}
@@ -292,6 +292,7 @@ function form(e) {
 function collect() {
   const d = state.form;
   const a = $("amount"); if (a) d.amount = a.value.trim();
+  const cs = $("currencySel"); if (cs) d.currency = cs.value;
   const it = $("item"); if (it) d.item = it.value;
 
   return d;
@@ -481,7 +482,6 @@ document.addEventListener("click", async (ev) => {
     if (ds.kind !== undefined) { state.logf.kind = ds.kind; return render(); }
     if (ds.category) { collect().category = ds.category; return render(); }
     if (ds.payer) { collect().payer_id = Number(ds.payer); return render(); }
-    if (ds.act === "currency") { const d = collect(); const list = L.currencies; d.currency = list[(list.indexOf(d.currency) + 1) % list.length]; return render(); }
     if (ds.act === "split") {
       collect();
       openDialog(`<div class="dlgtitle">哪些人分攤</div>${L.in_members.map((m) => `<label class="row"><span>${esc(m.name)}</span><input type="checkbox" data-part="${m.id}" ${state.form.participants.includes(m.id) ? "checked" : ""}></label>`).join("")}<div class="acts"><button class="outline" data-act="splitOk">好</button></div>`);
@@ -609,6 +609,7 @@ document.addEventListener("input", async (ev) => {
 });
 
 document.addEventListener("change", (ev) => {
+  if (ev.target.id === "currencySel" && state.form) { collect(); return render(); }
   if ((ev.target.id === "dateHour" || ev.target.id === "dateMin") && state.datePick) { const p = state.datePick; readTime(p); const future = Date.parse(twIso(p.y, p.m, p.d, p.hh, p.mm)) > Date.now() + 60000; const el = $("dateSheetErr"); el.textContent = future ? "日期不能是未來" : "可以選今天或過去的日期來補記"; el.className = future ? "hint err" : "hint"; }
 });
 
