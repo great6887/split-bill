@@ -789,6 +789,70 @@ for (const state of ["never opened", "after 刪帳本"]) {
   check("web", "new book: blank name defaults to 分帳 / TWD", r.status === 200 && r.j.name === "分帳" && r.j.settle === "TWD", JSON.stringify(r.j));
 }
 
+// ---------- 代別人登記還款 (chat + web) ----------
+{
+  const { handleApi } = await import("../src/web.mjs");
+  const sim = new Sim(); await sim.chat("小明", "開帳 代登記"); await sim.chat("小美", "嗨"); await sim.chat("阿華", "嗨");
+  await sim.chat("小明", "晚餐 900");   // 小美、阿華各欠小明 300
+  // chat: 阿華代登記小美還小明 100
+  let r = await sim.chat("阿華", "還款 小美 小明 100");
+  const pay = sim.q("SELECT * FROM settlements ORDER BY seq DESC LIMIT 1")[0];
+  const mei = sim.q("SELECT id FROM members WHERE display_name='小美'")[0].id;
+  const ming = sim.q("SELECT id FROM members WHERE display_name='小明'")[0].id;
+  const hua = sim.q("SELECT id FROM members WHERE display_name='阿華'")[0].id;
+  check("repay", "chat 代登記：小美→小明，登記人=阿華", /小美 → 小明/.test(textOf(r)) && /阿華 代登記/.test(textOf(r))
+    && pay.from_id === mei && pay.to_id === ming && pay.amount === 100 && pay.recorder_id === hua, textOf(r));
+  const aud = sim.q("SELECT actor, source FROM audit_log WHERE action='settlement.add' ORDER BY id DESC LIMIT 1")[0];
+  check("repay", "chat 代登記 audit 記登記人", aud.actor === "阿華" && aud.source === "chat", JSON.stringify(aud));
+  // old format still works: 我還對象
+  r = await sim.chat("阿華", "還款 小明 50");
+  check("repay", "chat 舊格式還款 對象 金額相容", /阿華 → 小明/.test(textOf(r))
+    && sim.q("SELECT from_id f FROM settlements ORDER BY seq DESC LIMIT 1")[0].f === hua, textOf(r));
+  // errors: same person, unknown name, bad shape — no writes
+  const cnt = () => sim.q("SELECT COUNT(*) c FROM settlements")[0].c;
+  const before = cnt();
+  r = await sim.chat("阿華", "還款 小美 小美 100");
+  check("repay", "chat 代登記同一個人 -> 錯誤不寫入", /不能是同一個人/.test(textOf(r)) && cnt() === before, textOf(r));
+  r = await sim.chat("阿華", "還款 路人 小明 100");
+  check("repay", "chat 代登記找不到付款人 -> 列成員不寫入", /找不到「路人」/.test(textOf(r)) && cnt() === before, textOf(r));
+  r = await sim.chat("阿華", "還款 小美 小明");
+  check("repay", "chat 還款格式錯誤 -> 兩種格式說明", /還款 小明 500/.test(textOf(r)) && /還款 小明 小美 500/.test(textOf(r)) && cnt() === before, textOf(r));
+  // web: 阿華代登記小美剩下的 200 (from/to explicit)
+  sim.env.LIFF_ID = "1234567890-AbCdEfGh";
+  sim.env.WEB_VERIFY = async (t) => t === "tok-ming" ? sim.uid("小明") : t === "tok-mei" ? sim.uid("小美")
+    : t === "tok-hua" ? sim.uid("阿華") : t === "tok-out" ? "Uoutsider0000000000000000000000" : null;
+  const token = /\?l=([\w-]+)/.exec(textOf(await sim.chat("小明", "看帳")))[1];
+  const api = async (method, path, tok, body) => {
+    const url = new URL("https://bot.example/api" + path); url.searchParams.set("l", token);
+    const res = await handleApi(new Request(url, { method, headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined }), sim.env, url);
+    return { status: res.status, j: await res.json() };
+  };
+  let st = await api("GET", "/settle", "tok-hua");
+  const row = st.j.rows.find((x) => x.from_name === "小美");
+  check("repay", "web 代登記：小美列對阿華是 other 且還欠 200", !!row && row.role === "other" && row.owed === 200, JSON.stringify(st.j.rows));
+  let w = await api("POST", "/repay", "tok-hua", { from_id: mei, to_id: ming, amount: "999", seen_owed: 200 });
+  check("repay", "web 代登記超還 -> 400 不寫入", w.status === 400 && /不能超過還欠的/.test(w.j.error) && cnt() === before, JSON.stringify(w.j));
+  w = await api("POST", "/repay", "tok-hua", { from_id: 99999, to_id: ming, amount: "10", seen_owed: 200 });
+  check("repay", "web 代登記 from 不在帳 -> 400", w.status === 400 && /不在這本帳裡/.test(w.j.error) && cnt() === before, JSON.stringify(w.j));
+  w = await api("POST", "/repay", "tok-out", { from_id: mei, to_id: ming, amount: "10", seen_owed: 200 });
+  check("repay", "web 代登記非成員 -> 403 不寫入", w.status === 403 && cnt() === before, JSON.stringify(w.j));
+  w = await api("POST", "/repay", "tok-hua", { key: row.key, from_id: mei, to_id: ming, amount: "200", seen_owed: 200 });
+  const wpay = sim.q("SELECT * FROM settlements ORDER BY seq DESC LIMIT 1")[0];
+  const waud = sim.q("SELECT actor, source FROM audit_log WHERE action='settlement.add' ORDER BY id DESC LIMIT 1")[0];
+  check("repay", "web 代登記成功，登記人=阿華", w.status === 200 && wpay.from_id === mei && wpay.to_id === ming
+    && wpay.recorder_id === hua && waud.actor === "阿華" && waud.source === "web", JSON.stringify(w.j));
+  // removed member cannot 代登記； archived ledger read-only
+  await sim.chat("小明", "移除 阿華");
+  st = await api("GET", "/settle", "tok-ming");
+  const huaRow = st.j.rows.find((x) => x.from_name === "阿華");
+  w = await api("POST", "/repay", "tok-hua", { from_id: hua, to_id: ming, amount: "10", seen_owed: huaRow.owed });
+  check("repay", "web 被移除成員代登記 -> 403", w.status === 403 && /不在這本帳裡/.test(w.j.error), JSON.stringify(w.j));
+  await api("POST", "/close", "tok-ming", {});
+  w = await api("POST", "/repay", "tok-ming", { from_id: hua, to_id: ming, amount: "10", seen_owed: huaRow.owed });
+  check("repay", "web 結清後代登記 -> 403 只能看", w.status === 403 && /已結清，只能看/.test(w.j.error), JSON.stringify(w.j));
+}
+
 // ---------- static app: ETag revalidation ----------
 {
   const worker = (await import("../src/index.mjs")).default;

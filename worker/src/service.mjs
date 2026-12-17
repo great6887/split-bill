@@ -335,15 +335,17 @@ async function run(ctx, ledger, cmd) {
     case "postback": return postback(ctx, st, cmd);
 
     case "repay": {
-      if (["自己", "我", "本人"].includes(cmd.to)) fail("⚠️ 不能還給自己");
-      const to = memberOrFail(st, cmd.to);
-      if (to.id === ctx.me.id) fail("⚠️ 不能還給自己");
+      // cmd.from set = 代別人登記 (還款 小明 小美 500); audit actor/recorder stays the sender.
+      const resolve = (n) => ["自己", "我", "本人"].includes(n) ? ctx.me : memberOrFail(st, n);
+      const from = cmd.from ? resolve(cmd.from) : ctx.me;
+      const to = resolve(cmd.to);
+      if (from.id === to.id) fail(cmd.from ? "⚠️ 付款人和收款人不能是同一個人" : "⚠️ 不能還給自己");
       const a = parseAmount(cmd.amount, st.settle);
       if (a.error) fail(a.error);
       if (overCap(a.minor, st.settle)) fail(tooBig(st));
       const seq = (await db.first("SELECT next_seq AS n FROM ledgers WHERE id=?", L)).n;
-      await ctx.commit(core.repayInsertStmts(ctx.db, st, ctx.who(), { seq, from_id: ctx.me.id, to_id: to.id, amount: a.minor }));
-      return { replies: { type: "text", text: `💵 #${seq} 還款\n${ctx.me.display_name} → ${to.display_name} ${R.money(a.minor, st.settle)}\n打「結算」看最新清單`,
+      await ctx.commit(core.repayInsertStmts(ctx.db, st, ctx.who(), { seq, from_id: from.id, to_id: to.id, amount: a.minor }));
+      return { replies: { type: "text", text: `💵 #${seq} 還款\n${from.display_name} → ${to.display_name} ${R.money(a.minor, st.settle)}${from.id === ctx.me.id ? "" : `\n（${ctx.me.display_name} 代登記）`}\n打「結算」看最新清單`,
         quickReply: { items: [{ type: "action", action: { type: "postback", label: "記錯了，取消", data: `act=undo&no=${seq}&lid=${L}` } }] } } };
     }
 

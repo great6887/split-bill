@@ -344,14 +344,14 @@ async function settle() {
   <section class="card"><div>只要 ${r.total_rows} 筆轉帳就能全部結清</div><div class="sub">${r.done_rows} / ${r.total_rows} 完成</div><div class="bar"><i style="width:${pct}%"></i></div></section>
   ${mine.length ? `<h2>你要做的事</h2>` + mine.map((x, i) => `<section class="card"><div class="row" style="border:0"><span class="avatar">${esc([...(x.role === "payer" ? x.to_name : x.from_name)][0] ?? "")}</span><span style="flex:1">${x.role === "payer" ? `你要轉給${esc(x.to_name)}` : `${esc(x.from_name)} 轉給你`}<br><span class="sub">${rowText(x)}</span></span><span>${money(x.owed, cur)}</span></div>
     ${closed ? "" : `<button class="${i === 0 ? "primary" : "outline"}" style="width:100%;margin-top:4px" data-repay="${esc(x.key)}" ${L.member_left ? "disabled" : ""}>${x.role === "payer" ? "我已轉帳" : "確認收到"}</button>`}</section>`).join("") : ""}
-  <h2>全部轉帳</h2><section class="card">${r.rows.map((x) => `<div class="row"><span>${esc(x.from_name)} → ${esc(x.to_name)}${state.changedRows?.has(x.key) ? ` <span class="tag">收款人變了</span>` : ""}<br><span class="sub">${x.status === "open" ? "未完成" : rowText(x)}</span></span><button data-copy="${x.owed}" aria-label="複製金額">${money(x.owed || x.paid, cur)}<span class="sub copied"></span></button></div>`).join("") || `<div class="sub">全部結清</div>`}</section>
+  <h2>全部轉帳</h2><section class="card">${r.rows.map((x) => `<div class="row"><span style="flex:1">${esc(x.from_name)} → ${esc(x.to_name)}${state.changedRows?.has(x.key) ? ` <span class="tag">收款人變了</span>` : ""}<br><span class="sub">${x.status === "open" ? "未完成" : rowText(x)}</span></span><button data-copy="${x.owed}" aria-label="複製金額">${money(x.owed || x.paid, cur)}<span class="sub copied"></span></button>${!closed && !x.done && x.owed > 0 ? `<button class="outline" style="width:auto;padding:0 12px;margin-top:0" data-repay="${esc(x.key)}" ${L.member_left ? "disabled" : ""}>登記還款</button>` : ""}</div>`).join("") || `<div class="sub">全部結清</div>`}</section>
   <button class="ghost" data-act="remind" style="width:100%" ${fromGroup && !closed ? "" : "disabled"}>在群組提醒大家</button>${fromGroup || closed ? "" : `<div class="sub" style="text-align:center">從群組打開網頁才能提醒大家</div>`}`;
 }
 
 function repayDialog(key) {
   const x = state.settle.rows.find((y) => y.key === key), cur = state.settle.settle;
-  const title = x.role === "payer" ? `你要轉給${esc(x.to_name)}` : `${esc(x.from_name)} 轉給你`;
-  openDialog(`<div class="dlgtitle">${title}</div><input class="field" id="repayAmt" inputmode="decimal" value="${num(x.owed, cur).replace(/,/g, "")}"><div class="err" id="repayErr"></div>
+  const title = x.role === "payer" ? `你要轉給${esc(x.to_name)}` : x.role === "receiver" ? `${esc(x.from_name)} 轉給你` : `登記還款：${esc(x.from_name)} → ${esc(x.to_name)}`;
+  openDialog(`<div class="dlgtitle">${title}</div>${x.role === "other" ? `<div class="sub" style="margin-bottom:12px">代別人登記，紀錄裡會留登記人。</div>` : ""}<input class="field" id="repayAmt" inputmode="decimal" value="${num(x.owed, cur).replace(/,/g, "")}"><div class="err" id="repayErr"></div>
   <div class="acts"><button class="outline" data-act="cancel">取消</button><button class="primary" style="width:auto;padding:0 18px;margin-top:0" data-confirm="${esc(key)}" data-seen="${x.owed}">確認</button></div>`);
 }
 
@@ -512,7 +512,8 @@ document.addEventListener("click", async (ev) => {
     if (ds.repay) { const why = blockedWrite(); if (why) { toast = why; return render(); } return repayDialog(ds.repay); }
     if (ds.confirm) {
       if (pending(b)) return;
-      try { await api("/repay", { method: "POST", body: JSON.stringify({ key: ds.confirm, amount: $("repayAmt").value, seen_owed: Number(ds.seen) }) }); closeDialog(); state.updated = ""; return render(); }
+      const row = state.settle?.rows.find((y) => y.key === ds.confirm);
+      try { await api("/repay", { method: "POST", body: JSON.stringify({ key: ds.confirm, from_id: row?.from, to_id: row?.to, amount: $("repayAmt").value, seen_owed: Number(ds.seen) }) }); closeDialog(); state.updated = ""; return render(); }
       catch (err) {
         if (err.data?.stale) { closeDialog(); state.updated = hm(new Date().toISOString()); return render(); }
         b.disabled = false; $("repayErr").textContent = err.message;

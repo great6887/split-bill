@@ -377,9 +377,20 @@ async function repay(db, st, me, body, now) {
   writeGuard(st, me);
   const rep = report(st);
   const rows = settleRows(st, rep);
-  const row = rows.find((r) => r.key === body.key);
+  // Any in-ledger member may register a repayment for others （代登記）;
+  // from/to may be given explicitly instead of (or checked against) the row key.
+  let key = body.key;
+  if (body.from_id != null || body.to_id != null) {
+    const from = st.members.find((m) => m.id === Number(body.from_id));
+    const to = st.members.find((m) => m.id === Number(body.to_id));
+    if (!from || !to) bad("付款人或收款人不在這本帳裡", 400);
+    if (from.id === to.id) bad("付款人和收款人不能是同一個人", 400);
+    const k = `${from.id}:${to.id}`;
+    if (key && key !== k) bad("清單已更新", 409, { stale: true });
+    key = k;
+  }
+  const row = rows.find((r) => r.key === key);
   if (!row || row.done || row.owed <= 0) bad("這一列已經還清了", 409, { stale: true });
-  if (row.from !== me.id && row.to !== me.id) bad("只有這一列的兩個人可以標記", 403);
   if (body.seen_owed == null || body.seen_owed === "" || !Number.isFinite(Number(body.seen_owed))) bad("請重新打開確認框再送出", 400, { stale: true, owed: row.owed });
   if (Number(body.seen_owed) !== row.owed) bad("清單已更新", 409, { stale: true, owed: row.owed });
   const amount = body.amount == null || body.amount === "" ? row.owed : amountOf(body.amount, st.settle);
