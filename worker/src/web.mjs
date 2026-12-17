@@ -66,18 +66,23 @@ function shareText(st) {
   return per;
 }
 
-// U-R5 over the whole ledger: group people by their total share.
-function shareNote(st) {
+// U-R5 over the whole ledger: group people by their total share, largest
+// group first. Structured form lets the web card render one person per line
+// (name + amount never split across lines) instead of parsing the text note.
+function shareGroups(st) {
   const per = shareText(st);
   const people = st.members.filter((m) => per.has(m.id));
-  if (!people.length) return "平均分攤";
   const groups = new Map();
   for (const m of people) { const v = per.get(m.id); (groups.get(v) ?? groups.set(v, []).get(v)).push(m.display_name); }
-  if (groups.size === 1) return "平均分攤";
-  const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || a[0] - b[0]);
-  const [baseV] = sorted[0];
-  const rest = sorted.slice(1).map(([v, names]) => `${names.join("、")} ${money(v, st.settle)}`);
-  return `每人 ${money(baseV, st.settle)}（${rest.join("、")}）`;
+  return [...groups.entries()]
+    .sort((a, b) => b[1].length - a[1].length || a[0] - b[0])
+    .map(([amount, names]) => ({ amount, names }));
+}
+function shareNote(st) {
+  const sorted = shareGroups(st);
+  if (sorted.length <= 1) return "平均分攤";
+  const rest = sorted.slice(1).map((g) => `${g.names.join("、")} ${money(g.amount, st.settle)}`);
+  return `每人 ${money(sorted[0].amount, st.settle)}（${rest.join("、")}）`;
 }
 
 // ---------- settlement rows ----------
@@ -203,7 +208,7 @@ async function getLedger(db, st, me) {
       owe_count: oweTo, creditors: creditors.map((t) => st.nameOf(t.to)), debtors: debtors.map((t) => st.nameOf(t.from)),
     },
     total: rep.total, count: st.live.length, people: st.members.length,
-    share_note: shareNote(st),
+    share_note: shareNote(st), share_groups: shareGroups(st),
     per_person: st.members.map((m) => ({ id: m.id, name: m.display_name, share: shareText(st).get(m.id) ?? 0 })),
     categories: largestRemainder(rep.byCategory, rep.total),
     members: st.members.map((m) => ({ id: m.id, name: m.display_name, status: m.status, net: rep.rows.get(m.id).net, paid: rep.rows.get(m.id).paid, owed: rep.rows.get(m.id).owed })),

@@ -647,6 +647,11 @@ for (const state of ["never opened", "after 刪帳本"]) {
   check("web", "T-WEB-03 guessed ledger token -> 403", r.status === 403, JSON.stringify(r.j));
   r = await api("GET", "/ledger", "tok-mei");
   check("web", "member can read own ledger", r.status === 200 && r.j.total === 1000 && r.j.can_write === true, JSON.stringify(r.j).slice(0, 200));
+  check("web", "share_groups structured, largest group first (one person per line on card)",
+    Array.isArray(r.j.share_groups) && r.j.share_groups.length === 2
+    && r.j.share_groups[0].amount === 333 && r.j.share_groups[0].names.length === 2
+    && r.j.share_groups[1].amount === 334 && r.j.share_groups[1].names.length === 1,
+    JSON.stringify(r.j.share_groups));
   // optimistic lock: two editors, second one loses
   const g = await api("GET", "/entries/1", "tok-mei");
   const p1 = await api("PATCH", "/entries/1", "tok-mei", { amount: "1200", base_updated_at: g.j.updated_at });
@@ -871,9 +876,9 @@ for (const state of ["never opened", "after 刪帳本"]) {
   check("static", "currency is a dropdown select, not tap-to-cycle",
     appJs.includes('<select class="chip cursel" id="currencySel"') && appJs.includes("L.currencies.map")
     && !appJs.includes('data-act="currency"'));
-  check("static", "overview stat card: shared hierarchy + share note split lines",
-    appJs.includes('class="stat-label"') && appJs.includes("shareNoteHtml(L.share_note)")
-    && appJs.includes("多數人"));
+  check("static", "overview stat card: shared hierarchy + share note one person per line, capped",
+    appJs.includes('class="stat-label"') && appJs.includes("shareNoteHtml(L.share_groups, cur, L.share_note)")
+    && appJs.includes("多數人") && appJs.includes("其餘") && appJs.includes('class="share-line"'));
   const idx = await get("/app");
   const idxBody = await idx.text();
   check("static", "index.html no-cache + ETag + viewport-fit + skeleton",
