@@ -221,3 +221,19 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .sk-line{width:88px;height:16px;margin:20px 0 8px}
 .sheet .hint{margin-top:8px}
 .booknote{margin-top:12px}
+/* Overview total / per-person card: one type hierarchy both columns
+   (label 13 / amount ~26 / note 12.5), roomier padding and line-height so
+   the two halves don't crowd; share-note detail sits on its own line. */
+.card.two{padding:18px 20px;align-items:start}
+.two>div{padding:0 16px}
+.two>div:first-child{padding-left:0}
+.two>div:last-child{padding-right:0}
+.two .mid{padding:0;align-self:stretch}
+.stat-label{font-size:13px;color:var(--sub);letter-spacing:.02em;line-height:1.4}
+.stat-amt{margin:6px 0 5px;line-height:1.15}
+.two .big{font-size:clamp(21px,6.6vw,30px);font-weight:350;letter-spacing:-.3px}
+.two .big .cur{font-size:14px;margin-right:5px;vertical-align:baseline;letter-spacing:0}
+.stat-amt.long .big{font-size:clamp(18px,5.4vw,24px)}
+.stat-note{font-size:12.5px;color:var(--sub);line-height:1.55;overflow-wrap:anywhere}
+.stat-note span{display:block}
+@media (max-width:340px){.card.two{padding:16px}.two>div{padding:0 12px}.two>div:first-child{padding-left:0}.two>div:last-child{padding-right:0}}

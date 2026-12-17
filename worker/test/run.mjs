@@ -871,6 +871,9 @@ for (const state of ["never opened", "after 刪帳本"]) {
   check("static", "currency is a dropdown select, not tap-to-cycle",
     appJs.includes('<select class="chip cursel" id="currencySel"') && appJs.includes("L.currencies.map")
     && !appJs.includes('data-act="currency"'));
+  check("static", "overview stat card: shared hierarchy + share note split lines",
+    appJs.includes('class="stat-label"') && appJs.includes("shareNoteHtml(L.share_note)")
+    && appJs.includes("多數人"));
   const idx = await get("/app");
   const idxBody = await idx.text();
   check("static", "index.html no-cache + ETag + viewport-fit + skeleton",

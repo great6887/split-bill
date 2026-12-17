@@ -14,6 +14,19 @@ let ledgerSeq = 0, paintSeq = 0, bgPromise = null;   // race guards: stale ledge
 function num(minor, cur) { const d = DEC[cur] ?? 0; return (Math.abs(minor) / 10 ** d).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
 function money(minor, cur) { return `${minor < 0 ? "−" : ""}${SYM[cur] ?? cur + " "}${num(minor, cur)}`; }
 function big(minor, cur, sign) { const s = sign ? (minor > 0 ? "+" : minor < 0 ? "−" : "") : (minor < 0 ? "−" : ""); return `<span class="big">${s}<span class="cur">${SYM[cur] ?? cur}</span>${num(minor, cur)}</span>`; }
+// Overview stat column: label / amount / note share one type hierarchy on both
+// sides. Long amounts get .long so they shrink instead of overflowing the half
+// column. The share note's parenthetical (who bears more) goes on its own line
+// instead of wrapping mid-phrase.
+function stat(label, minor, cur, note) {
+  const long = num(minor, cur).length >= 7 ? " long" : "";
+  return `<div class="stat"><div class="stat-label">${label}</div><div class="stat-amt${long}">${big(minor, cur)}</div><div class="stat-note">${note}</div></div>`;
+}
+function shareNoteHtml(note) {
+  const m = /^每人 (.+?)（(.+)）$/.exec(note ?? "");
+  if (!m) return esc(note);
+  return `<span>多數人 ${esc(m[1])}</span><span>${esc(m[2])}</span>`;
+}
 const hm = (iso) => new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(11, 16);
 const md = (iso) => { const d = new Date(Date.parse(iso) + 8 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 const dayLabel = (day) => { const [y, m, d] = day.split("-"); return `${Number(m)}/${Number(d)}`; };
@@ -184,7 +197,7 @@ async function overview() {
   let acc = 0; const stops = cats.map((c, i) => { const a = acc; acc += c.pct; return `${PIE[i % PIE.length]} ${a}% ${acc}%`; }).join(",");
   const maxAbs = Math.max(1, ...L.members.map((m) => Math.abs(m.net)));
   return `<section class="card hero">${card}</section>
-  <section class="card two"><div><div class="sub">總花費</div>${big(L.total, cur)}<div class="sub">${L.count} 筆・${L.people} 人</div></div><div class="mid"></div><div><div class="sub">每人的份</div>${big(L.per_person.length ? Math.round(L.total / Math.max(1, L.in_members.length || L.people)) : 0, cur)}<div class="sub">${esc(L.share_note)}</div></div></section>
+  <section class="card two">${stat("總花費", L.total, cur, `${L.count} 筆・${L.people} 人`)}<div class="mid"></div>${stat("每人的份", L.per_person.length ? Math.round(L.total / Math.max(1, L.in_members.length || L.people)) : 0, cur, shareNoteHtml(L.share_note))}</section>
   <h2>花在哪裡</h2><section class="card pie"><div class="donut" style="background:conic-gradient(${stops})"><div class="hole"><span class="sub">總花費</span><span class="holeamt">${num(L.total, cur)}</span></div></div>
   <div class="legend">${cats.map((c, i) => `<div class="lg"><i class="dot" style="background:${PIE[i % PIE.length]}"></i><span class="lgn">${esc(c.category)}</span><span class="lga">${num(c.amount, cur)}</span><span class="sub lgp">${c.pct}%</span></div>`).join("")}</div></section>
   <h2 style="display:flex;justify-content:space-between">每個人的狀況 ${L.can_write ? `<button class="ghost" data-act="addMember">＋ 新增成員</button>` : ""}</h2><section class="card people">${L.members.map((m) => { const w = Math.abs(m.net) * 100 / maxAbs; return `<div class="p"><span class="avatar">${esc([...m.name][0] ?? "")}</span><span class="pname">${esc(m.name)}</span><span class="track"><span class="l">${m.net < 0 ? `<i style="width:${w}%;background:var(--neg)"></i>` : ""}</span><span class="r">${m.net > 0 ? `<i style="width:${w}%;background:var(--pos)"></i>` : ""}</span></span><span class="${m.net > 0 ? "pos" : m.net < 0 ? "neg" : ""}">${m.net ? money(m.net, cur).replace(/^/, m.net > 0 ? "+" : "") : "已結清"}</span></div>`; }).join("")}<div class="sub">＋ 要收回　− 要付出</div></section>
