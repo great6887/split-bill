@@ -168,3 +168,12 @@ dialog::backdrop{background:rgba(0,0,0,.3)}
   .daterow b{font-size:15px}
   .daterow small{font-size:12px}
 }
+
+/* Overview card divider: .two>div padding also hit the 1px .mid column,
+   inflating it to a ~24px grey block over the right column's text. */
+.two .mid{padding:0}
+/* Bottom-nav + button: .nav button (flex column) out-specified .plus
+   (grid place-items), so the glyph sat at the top edge, and the -16px
+   top margin made the 56px circle overflow the nav bar. Keep it a
+   centred 48px circle inside the bar. */
+.nav .plus{width:48px;height:48px;min-width:48px;min-height:48px;margin:0 auto;justify-self:center;align-self:center;display:grid;place-items:center;padding:0;line-height:1}
