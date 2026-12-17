@@ -858,6 +858,85 @@ for (const state of ["never opened", "after 刪帳本"]) {
   check("repay", "web 結清後代登記 -> 403 只能看", w.status === 403 && /已結清，只能看/.test(w.j.error), JSON.stringify(w.j));
 }
 
+// ---------- web API: entry shares/excluded + member in/out & counts ----------
+{
+  const { handleApi } = await import("../src/web.mjs");
+  const sim = new Sim(); await sim.chat("小明", "開帳 明細強化"); await sim.chat("小美", "嗨"); await sim.chat("阿華", "嗨"); await sim.chat("阿哲", "嗨");
+  await sim.chat("小明", "晚餐 1001");   // 4 人均分，付款人小明吸收餘數 1
+  sim.env.LIFF_ID = "1234567890-AbCdEfGh";
+  sim.env.WEB_VERIFY = async (t) => t === "tok-ming" ? sim.uid("小明") : t === "tok-mei" ? sim.uid("小美") : null;
+  const token = /\?l=([\w-]+)/.exec(textOf(await sim.chat("小明", "看帳")))[1];
+  const api = async (method, path, tok, body) => {
+    const url = new URL("https://bot.example/api" + path); url.searchParams.set("l", token);
+    const res = await handleApi(new Request(url, { method, headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined }), sim.env, url);
+    return { status: res.status, j: await res.json() };
+  };
+  const idOf = (n) => sim.q("SELECT id FROM members WHERE display_name=?", n)[0].id;
+  const [ming, mei, hua, zhe] = ["小明", "小美", "阿華", "阿哲"].map(idOf);
+  // 付款人沒分：小明幫小美、阿華付咖啡 300
+  let r = await api("POST", "/entries", "tok-ming", { item: "咖啡", amount: "300", payer_id: ming, participants: [mei, hua] });
+  check("webdetail", "payer-not-participant entry added", r.status === 200, JSON.stringify(r.j));
+  // 付款人吸收餘數：小美付計程車 100，小明/小美/阿華分
+  r = await api("POST", "/entries", "tok-ming", { item: "計程車", amount: "100", payer_id: mei, participants: [ming, mei, hua] });
+  check("webdetail", "remainder entry added", r.status === 200, JSON.stringify(r.j));
+  // 付款人沒分且有餘數：小明付 101，小美/阿華/阿哲分，餘數依 participants 順序各 +1
+  r = await api("POST", "/entries", "tok-ming", { item: "門票", amount: "101", payer_id: ming, participants: [mei, hua, zhe] });
+  check("webdetail", "payer-out remainder entry added", r.status === 200, JSON.stringify(r.j));
+  await sim.chat("小美", "還款 小明 100");
+
+  const list = (await api("GET", "/entries", "tok-ming")).j.groups.flatMap((g) => g.items);
+  const byItem = Object.fromEntries(list.filter((x) => x.kind === "expense").map((x) => [x.item, x]));
+  check("webdetail", "shares: payer absorbs remainder, participants order kept",
+    eq(byItem["晚餐"].shares, [{ id: ming, name: "小明", amount: 251 }, { id: mei, name: "小美", amount: 250 },
+      { id: hua, name: "阿華", amount: 250 }, { id: zhe, name: "阿哲", amount: 250 }])
+    && byItem["晚餐"].split_all === true && eq(byItem["晚餐"].excluded, []), JSON.stringify(byItem["晚餐"]));
+  check("webdetail", "shares: payer absorbs remainder when not first participant",
+    eq(byItem["計程車"].shares.map((s) => [s.name, s.amount]), [["小明", 33], ["小美", 34], ["阿華", 33]])
+    && eq(byItem["計程車"].excluded, [{ id: zhe, name: "阿哲" }]) && byItem["計程車"].split_all === false,
+    JSON.stringify(byItem["計程車"]));
+  check("webdetail", "excluded includes payer who did not share",
+    eq(byItem["咖啡"].shares.map((s) => [s.name, s.amount]), [["小美", 150], ["阿華", 150]])
+    && eq(byItem["咖啡"].excluded.map((s) => s.name), ["小明", "阿哲"]) && byItem["咖啡"].split_all === false,
+    JSON.stringify(byItem["咖啡"]));
+  check("webdetail", "shares: payer-out remainder goes +1 in participants order",
+    eq(byItem["門票"].shares.map((s) => [s.name, s.amount]), [["小美", 34], ["阿華", 34], ["阿哲", 33]]),
+    JSON.stringify(byItem["門票"].shares));
+  const one = await api("GET", "/entries/1", "tok-ming");
+  check("webdetail", "single entry view also carries shares/excluded/split_all",
+    one.j.shares?.[0]?.amount === 251 && one.j.split_all === true && eq(one.j.excluded, []), JSON.stringify(one.j).slice(0, 300));
+
+  const led = (await api("GET", "/ledger", "tok-ming")).j;
+  const mem = Object.fromEntries(led.members.map((m) => [m.name, m]));
+  check("webdetail", "members repaid_out/received_in from report rows",
+    mem["小明"].received_in === 100 && mem["小明"].repaid_out === 0
+    && mem["小美"].repaid_out === 100 && mem["小美"].received_in === 0
+    && mem["阿華"].repaid_out === 0 && mem["阿華"].received_in === 0, JSON.stringify(led.members));
+  check("webdetail", "members paid/share/repay counts",
+    eq([mem["小明"].paid_count, mem["小明"].share_count, mem["小明"].repay_count], [3, 2, 1])
+    && eq([mem["小美"].paid_count, mem["小美"].share_count, mem["小美"].repay_count], [1, 4, 1])
+    && eq([mem["阿華"].paid_count, mem["阿華"].share_count, mem["阿華"].repay_count], [0, 4, 0])
+    && eq([mem["阿哲"].paid_count, mem["阿哲"].share_count, mem["阿哲"].repay_count], [0, 2, 0]),
+    JSON.stringify(led.members));
+  check("webdetail", "summary.debtors are people who owe me (t.to===me), creditors empty",
+    eq(led.summary.debtors, ["阿華", "阿哲", "小美"]) && eq(led.summary.creditors, []), JSON.stringify(led.summary));
+  const ledMei = (await api("GET", "/ledger", "tok-mei")).j;
+  check("webdetail", "summary for a debtor: creditors=[小明], debtors empty",
+    eq(ledMei.summary.creditors, ["小明"]) && eq(ledMei.summary.debtors, []), JSON.stringify(ledMei.summary));
+  check("webdetail", "recent entries carry shares too",
+    led.recent.every((x) => x.kind !== "expense" || Array.isArray(x.shares)), JSON.stringify(led.recent).slice(0, 300));
+  // Relation-line signs (+幫別人付/+已還出, −要分攤/−已收到) must sum, per
+  // person over every entry, to that person's net on the personal card.
+  const relSum = (id) => list.reduce((s, x) => {
+    if (x.kind === "pay") return s + (x.from_id === id ? x.amount : x.to_id === id ? -x.amount : 0);
+    const mine = x.shares.find((y) => y.id === id);
+    return s + (x.payer_id === id ? x.converted - (mine?.amount ?? 0) : mine ? -mine.amount : 0);
+  }, 0);
+  check("webdetail", "relation amounts (+還出/−收到) sum to each member's net",
+    led.members.every((m) => relSum(m.id) === m.net),
+    JSON.stringify(led.members.map((m) => [m.name, relSum(m.id), m.net])));
+}
+
 // ---------- static app: ETag revalidation ----------
 {
   const worker = (await import("../src/index.mjs")).default;
@@ -879,6 +958,20 @@ for (const state of ["never opened", "after 刪帳本"]) {
   check("static", "overview stat card: shared hierarchy + share note one person per line, capped",
     appJs.includes('class="stat-label"') && appJs.includes("shareNoteHtml(L.share_groups, cur, L.share_note)")
     && appJs.includes("多數人") && appJs.includes("其餘") && appJs.includes('class="share-line"'));
+  check("static", "detail rows: article + sub sentence + plates, collapse over 8, compact recent",
+    appJs.includes('<article class="entry"><button class="entry-main"') && appJs.includes("只有自己分")
+    && appJs.includes("看分攤") && appJs.includes("entryRow(x, cur, { compact: true })")
+    && appJs.includes("幫別人付") && appJs.includes("要分攤"));
+  check("static", "member filter: 全部人 first, aria-pressed, personal card, relation lines",
+    appJs.includes("全部人") && appJs.includes('aria-pressed="${String(m.id) === f.member}"')
+    && appJs.includes("personCard(sel, cur)") && appJs.includes("的相關明細（")
+    && appJs.includes("+${money(x.amount, cur)} 已還出") && appJs.includes("−${money(x.amount, cur)} 已收到")
+    && !appJs.includes("−${money(x.amount, cur)} 已還出") && !appJs.includes("+${money(x.amount, cur)} 已收到"));
+  check("static", "chip scrollIntoView only on member tap, not on plain render (search/expand)",
+    (appJs.match(/\.scrollIntoView\(\{/g) ?? []).length === 1
+    && appJs.includes('if (scrollChip && page === "entries")')
+    && (appJs.match(/render\(\{ scrollChip: true \}\)/g) ?? []).length === 1
+    && appJs.includes("state.filter.member = ds.member; return render({ scrollChip: true });"));
   const idx = await get("/app");
   const idxBody = await idx.text();
   check("static", "index.html no-cache + ETag + viewport-fit + skeleton",

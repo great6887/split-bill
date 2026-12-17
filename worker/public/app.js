@@ -157,7 +157,7 @@ function header() {
   $("banner").innerHTML = (b ? `<div class="banner">${b}</div>` : "") + (toast ? `<div class="banner">${esc(toast)}</div>` : "");
 }
 
-async function render({ fresh = false } = {}) {
+async function render({ fresh = false, scrollChip = false } = {}) {
   const seq = ++paintSeq;
   if (fresh) {
     try { await fetchLedger(); }
@@ -174,6 +174,10 @@ async function render({ fresh = false } = {}) {
     if (seq !== paintSeq) return;   // a newer paint superseded this one (search/filter races)
     $("app").removeAttribute("aria-busy");
     $("app").innerHTML = html;
+    // Only when a member chip was just tapped: scrollIntoView also scrolls
+    // the page vertically to the chip row, so a plain re-render (search
+    // typing, 看分攤/收起, category) must not do it or the list jumps to top.
+    if (scrollChip && page === "entries") document.querySelector(".member-chip.on")?.scrollIntoView({ inline: "center", block: "nearest" });
   } catch (e) {
     if (seq !== paintSeq) return;
     $("app").removeAttribute("aria-busy");
@@ -182,9 +186,73 @@ async function render({ fresh = false } = {}) {
 }
 
 // ---------- overview ----------
-function entryRow(x, settle) {
-  if (x.kind === "pay") return `<button class="row" data-open="${x.no}"><span class="icon">${SVG(PAY_ICON)}</span><span style="flex:1"><b>還款 ${esc(x.from)} → ${esc(x.to)}</b><br><span class="sub">${hm(x.spent_at)}</span></span><span>${money(x.amount, settle)}</span></button>`;
-  return `<button class="row" data-open="${x.no}">${catIcon(x.category)}<span style="flex:1"><b>${esc(x.item)}</b><br><span class="sub">${esc(x.payer)} 付・${hm(x.spent_at)}</span></span><span style="text-align:right">${money(x.converted, settle)}${x.currency !== settle ? `<br><span class="sub">${esc(x.currency)} ${num(x.amount, x.currency)}</span>` : ""}</span></button>`;
+// Detail rows: main line (icon/item/amount) + a plain-language sub sentence
+// (payer name prominent) + name plates for who shares / who doesn't. The
+// overview's recent list uses the compact form (no plates). In member-filter
+// mode the selected person's plate is highlighted and a relation amount sits
+// under the total. Plates are not tappable; only main+sub opens the editor.
+function sharesOf(x) {
+  if (Array.isArray(x.shares) && x.shares.length) return x.shares;
+  const ids = x.participants ?? [], base = ids.length ? Math.floor(x.converted / ids.length) : 0;
+  return ids.map((id, i) => ({ id, name: x.participant_names?.[i] ?? "?", amount: base }));
+}
+// 「每人 NT$157（小明 NT$158）」: base amount first, people bearing the
+// remainder named (grouped by amount; a long group collapses to 「k 人」).
+// Same phrasing as the form's splitLabel.
+function perPersonText(shares, cur) {
+  const groups = new Map();
+  for (const s of shares) (groups.get(s.amount) ?? groups.set(s.amount, []).get(s.amount)).push(s.name);
+  const sorted = [...groups.entries()].sort((a, b) => a[0] - b[0]);
+  const main = sorted[0][0];
+  if (sorted.length === 1) return `每人 ${money(main, cur)}`;
+  const diff = sorted.slice(1).map(([amt, names]) => `${names.length <= 3 ? names.join("、") : `${names.length} 人`} ${money(amt, cur)}`);
+  return `每人 ${money(main, cur)}（${diff.join("、")}）`;
+}
+function entrySub(x, cur) {
+  const payer = `<b class="payer-name">${esc(x.payer)}</b>`;
+  const shares = sharesOf(x), n = shares.length;
+  const payerIn = shares.some((s) => s.id === x.payer_id);
+  if (n === 1 && payerIn) return `${payer} 先付・只有自己分`;
+  if (n === 1) return `${payer} 先付，幫${esc(shares[0].name)}付`;
+  if (!payerIn) {
+    const who = n === 2 ? `幫${esc(shares[0].name)}、${esc(shares[1].name)}付` : `幫 ${n} 人付`;
+    return `${payer} 先付，${who}・${esc(perPersonText(shares, cur))}`;
+  }
+  return `${payer} 先付・${n} 人均分，${esc(perPersonText(shares, cur))}`;
+}
+// Signs follow the net convention (net = paid − owed + repaid_out −
+// received_in), so a person's relation amounts sum to their card's net:
+// paying for others / repaying out is +, sharing / receiving back is −.
+function relationLine(x, cur, selId) {
+  if (!selId) return "";
+  if (x.kind === "pay") {
+    if (x.from_id === selId) return `<span class="rel pos">+${money(x.amount, cur)} 已還出</span>`;
+    if (x.to_id === selId) return `<span class="rel neg">−${money(x.amount, cur)} 已收到</span>`;
+    return "";
+  }
+  const shares = sharesOf(x), mine = shares.find((s) => s.id === selId);
+  if (x.payer_id === selId) {
+    if (shares.length === 1 && mine) return "";   // only self: nothing to relate
+    const forOthers = x.converted - (mine?.amount ?? 0);
+    return forOthers > 0 ? `<span class="rel pos">+${money(forOthers, cur)} 幫別人付</span>` : "";
+  }
+  if (mine) return `<span class="rel neg">−${money(mine.amount, cur)} 要分攤</span>`;
+  return "";
+}
+function platesHtml(x, cur, selId) {
+  const shares = sharesOf(x), excluded = x.excluded ?? [];
+  const plate = (s, cls) => `<span class="plate ${cls}${s.id === selId ? " sel" : ""}"><span class="plate-name">${esc(s.name)}</span>${s.id === x.payer_id ? `<span class="plate-pay">付</span>` : ""}${cls.startsWith("in") ? `<span class="plate-amt">${money(s.amount, cur)}</span>` : ""}</span>`;
+  const total = shares.length + excluded.length;
+  const expanded = state.expandedEntries?.has(x.no);
+  if (total > 8 && !expanded)
+    return `<div class="plates plates-collapsed"><span class="sub">${shares.length} 人分攤${excluded.length ? `・${excluded.length} 人沒分` : ""}</span><button class="ghost plates-toggle" data-expand="${x.no}" aria-expanded="false">看分攤</button></div>`;
+  return `<div class="plates">${shares.map((s) => plate(s, s.id === x.payer_id ? "in payer" : "in")).join("")}${excluded.length ? `<span class="plates-label">沒分</span>${excluded.map((s) => plate(s, s.id === x.payer_id ? "out payer" : "out")).join("")}` : ""}${total > 8 ? `<button class="ghost plates-toggle" data-expand="${x.no}" aria-expanded="true">收起分攤</button>` : ""}</div>`;
+}
+function entryRow(x, settle, { compact = false, selId = null } = {}) {
+  const rel = compact ? "" : relationLine(x, settle, selId);
+  if (x.kind === "pay")
+    return `<article class="entry"><button class="entry-main" data-open="${x.no}"><span class="icon">${SVG(PAY_ICON)}</span><span class="entry-text"><b class="entry-item">還款</b><span class="entry-sub sub"><b class="payer-name">${esc(x.from)}</b> 還給 <b class="payer-name">${esc(x.to)}</b>・${hm(x.spent_at)}</span></span><span class="entry-amt">${money(x.amount, settle)}${rel}</span></button></article>`;
+  return `<article class="entry"><button class="entry-main" data-open="${x.no}">${catIcon(x.category)}<span class="entry-text"><b class="entry-item">${esc(x.item)}</b><span class="entry-sub sub">${entrySub(x, settle)}</span></span><span class="entry-amt">${money(x.converted, settle)}${x.currency !== settle ? `<span class="sub entry-fx">${esc(x.currency)} ${num(x.amount, x.currency)}</span>` : ""}${rel}</span></button>${compact ? "" : platesHtml(x, settle, selId)}</article>`;
 }
 
 async function overview() {
@@ -208,20 +276,59 @@ async function overview() {
   <h2>花在哪裡</h2><section class="card pie"><div class="donut" style="background:conic-gradient(${stops})"><div class="hole"><span class="sub">總花費</span><span class="holeamt">${num(L.total, cur)}</span></div></div>
   <div class="legend">${cats.map((c, i) => `<div class="lg"><i class="dot" style="background:${PIE[i % PIE.length]}"></i><span class="lgn">${esc(c.category)}</span><span class="lga">${num(c.amount, cur)}</span><span class="sub lgp">${c.pct}%</span></div>`).join("")}</div></section>
   <h2 style="display:flex;justify-content:space-between">每個人的狀況 ${L.can_write ? `<button class="ghost" data-act="addMember">＋ 新增成員</button>` : ""}</h2><section class="card people">${L.members.map((m) => { const w = Math.abs(m.net) * 100 / maxAbs; return `<div class="p"><span class="avatar">${esc([...m.name][0] ?? "")}</span><span class="pname">${esc(m.name)}</span><span class="track"><span class="l">${m.net < 0 ? `<i style="width:${w}%;background:var(--neg)"></i>` : ""}</span><span class="r">${m.net > 0 ? `<i style="width:${w}%;background:var(--pos)"></i>` : ""}</span></span><span class="${m.net > 0 ? "pos" : m.net < 0 ? "neg" : ""}">${m.net ? money(m.net, cur).replace(/^/, m.net > 0 ? "+" : "") : "已結清"}</span></div>`; }).join("")}<div class="sub">＋ 要收回　− 要付出</div></section>
-  <h2 style="display:flex;justify-content:space-between">最近記的 <button class="ghost" data-go="entries">全部 ${L.entry_count} 筆</button></h2><section class="card">${L.recent.map((x) => entryRow(x, cur)).join("")}</section>`;
+  <h2 style="display:flex;justify-content:space-between">最近記的 <button class="ghost" data-go="entries">全部 ${L.entry_count} 筆</button></h2><section class="card">${L.recent.map((x) => entryRow(x, cur, { compact: true })).join("")}</section>`;
 }
 
 // ---------- entries ----------
+// Personal card for the selected member. Numbers come from the whole ledger
+// (L.members), never from the search/category-filtered list below.
+function personCard(m, cur) {
+  const diff = m.paid - m.owed;
+  const status = m.net > 0 ? ["應收回", "pos"] : m.net < 0 ? ["還要付", "neg"] : ["已結清", "sub"];
+  const signed = (v) => v > 0 ? `+${money(v, cur)}` : v < 0 ? `−${money(-v, cur)}` : money(0, cur);
+  const maxAbs = Math.max(1, ...L.members.map((x) => Math.abs(x.net)));
+  const w = Math.abs(m.net) * 100 / maxAbs;
+  const col = (label, v, cls = "") => `<div class="pcol"><div class="stat-label">${label}</div><div class="pcol-amt ${cls}${num(v, cur).length >= 8 ? " long" : ""}">${cls ? signed(v) : money(v, cur)}</div></div>`;
+  const repaid = (m.received_in ?? 0) > 0 || (m.repaid_out ?? 0) > 0;
+  const recon = repaid ? `<div class="sub person-line">${[
+    m.received_in > 0 ? `已收到 ${money(m.received_in, cur)}` : "",
+    m.repaid_out > 0 ? `已還出 ${money(m.repaid_out, cur)}` : "",
+    m.net !== 0 ? `還差 ${money(Math.abs(m.net), cur)}` : "已結清",
+  ].filter(Boolean).join("・")}</div>` : "";
+  return `<section class="card person-card">
+  <div class="person-head"><span class="avatar person-avatar">${esc([...m.name][0] ?? "")}</span>
+    <span class="person-id"><span class="person-name">${esc(m.name)}${m.id === L.me.id ? `<span class="tag">我</span>` : ""}${m.status === "left" ? `<span class="tag">已離開</span>` : ""}</span><span class="sub">整本帳</span></span>
+    <span class="person-net"><span class="sub ${status[1]}">${status[0]}</span><span class="person-net-amt ${status[1]}">${signed(m.net)}</span></span></div>
+  <div class="track ptrack" aria-hidden="true"><span class="l">${m.net < 0 ? `<i style="width:${w}%;background:var(--neg)"></i>` : ""}</span><span class="r">${m.net > 0 ? `<i style="width:${w}%;background:var(--pos)"></i>` : ""}</span></div>
+  <div class="pcols">${col("先付了", m.paid)}${col("應分攤", m.owed)}${col("先付−應分", diff, diff > 0 ? "pos" : diff < 0 ? "neg" : "sub")}</div>
+  ${recon}
+  <div class="sub person-line">付了 ${m.paid_count ?? 0} 筆・分攤 ${m.share_count ?? 0} 筆・還款 ${m.repay_count ?? 0} 筆</div>
+  <button class="outline person-all" data-member="" aria-pressed="false">看全部人</button></section>`;
+}
+
 async function entries() {
   const f = state.filter ?? (state.filter = { member: "", category: "", q: "" });
   const r = await api(`/entries?member=${f.member}&category=${encodeURIComponent(f.category)}&q=${encodeURIComponent(f.q)}`);
   const cur = L.ledger.settle;
-  const body = L.entry_count === 0 && !f.q && !f.member && !f.category ? `<div class="center">還沒有明細</div>`
-    : !r.groups.length ? `<div class="center">找不到符合的項目</div>`
-    : r.groups.map((g) => `<h2 style="display:flex;justify-content:space-between"><span>${dayLabel(g.day)}</span><span class="sub">小計 ${money(g.subtotal, cur)}</span></h2><section class="card">${g.items.map((x) => entryRow(x, cur)).join("")}</section>`).join("");
+  const sel = f.member ? L.members.find((m) => String(m.id) === f.member) : null;
+  const selId = sel?.id ?? null;
+  const total = r.groups.reduce((s, g) => s + g.items.length, 0);
+  const empty = L.entry_count === 0 && !f.q && !f.member && !f.category ? `<div class="center"><p>還沒有明細</p></div>`
+    : f.q ? `<div class="center"><p>找不到符合「${esc(f.q)}」的項目</p><p class="sub">換個關鍵字或金額試試</p></div>`
+    : sel && f.category ? `<div class="center"><p>${esc(sel.name)}在「${esc(f.category)}」沒有明細</p></div>`
+    : sel ? `<div class="center"><p>${esc(sel.name)}還沒有相關明細</p><p class="sub">他付的或要分攤的會出現在這裡</p></div>`
+    : f.category ? `<div class="center"><p>「${esc(f.category)}」還沒有明細</p></div>`
+    : `<div class="center"><p>找不到符合的項目</p></div>`;
+  const heading = sel ? `<h2 class="list-head"><span>${esc(sel.name)}的相關明細（${total}筆）</span><span class="sub">${f.q || f.category ? "已套用搜尋／分類篩選" : "他付的或要分攤的，含還款"}</span></h2>` : "";
+  const body = !r.groups.length ? empty
+    : heading + r.groups.map((g) => `<h2 style="display:flex;justify-content:space-between"><span>${dayLabel(g.day)}</span><span class="sub">${sel ? `${g.items.length} 筆` : `小計 ${money(g.subtotal, cur)}`}</span></h2><section class="card entry-card">${g.items.map((x) => entryRow(x, cur, { selId })).join("")}</section>`).join("");
+  // In-ledger members first (join order), left members last and greyed.
+  const chipMembers = [...L.members.filter((m) => m.status !== "left"), ...L.members.filter((m) => m.status === "left")];
+  const memberChip = (m) => `<button class="chip member-chip ${String(m.id) === f.member ? "on" : ""}${m.status === "left" ? " left" : ""}" data-member="${m.id}" aria-pressed="${String(m.id) === f.member}"${m.status === "left" ? ` aria-label="${esc(m.name)}（已離開）"` : ""}><span class="avatar chip-avatar" aria-hidden="true">${esc([...m.name][0] ?? "")}</span><span class="chip-name">${esc(m.name)}${m.id === L.me.id ? "（我）" : ""}</span></button>`;
   return `<input class="search" id="q" placeholder="搜尋項目或金額" value="${esc(f.q)}">
-  <div class="chips"><button class="chip ${!f.member ? "on" : ""}" data-member="">全部</button>${L.members.map((m) => `<button class="chip ${String(m.id) === f.member ? "on" : ""}" data-member="${m.id}">${esc(m.name)}</button>`).join("")}</div>
-  <div class="chips"><button class="chip ${!f.category ? "on" : ""}" data-cat="">全部分類</button>${CATS.map((c) => `<button class="chip ${f.category === c ? "on" : ""}" data-cat="${c}">${c}</button>`).join("")}</div>${body}`;
+  <div class="chips"><button class="chip ${!f.member ? "on" : ""}" data-member="" aria-pressed="${!f.member}">全部人</button>${chipMembers.map(memberChip).join("")}</div>
+  ${sel ? personCard(sel, cur) : ""}
+  <div class="chips"><button class="chip ${!f.category ? "on" : ""}" data-cat="" aria-pressed="${!f.category}">全部分類</button>${CATS.map((c) => `<button class="chip ${f.category === c ? "on" : ""}" data-cat="${c}" aria-pressed="${f.category === c}">${c}</button>`).join("")}</div>${body}`;
 }
 
 // ---------- form ----------
@@ -496,7 +603,8 @@ document.addEventListener("click", async (ev) => {
     }
     if (ds.act === "theme") return toggleTheme();
     if (ds.open) { state.entry = await api(`/entries/${ds.open}`); state.form = null; state.conflict = false; state.back = page; page = "edit"; return render(); }
-    if (ds.member !== undefined) { state.filter.member = ds.member; return render(); }
+    if (ds.expand !== undefined) { const s = state.expandedEntries ?? (state.expandedEntries = new Set()); const no = Number(ds.expand); s.has(no) ? s.delete(no) : s.add(no); return render(); }
+    if (ds.member !== undefined) { state.filter.member = ds.member; return render({ scrollChip: true }); }
     if (ds.cat !== undefined) { state.filter.category = ds.cat; return render(); }
     if (ds.actor !== undefined) { state.logf.actor = ds.actor; return render(); }
     if (ds.kind !== undefined) { state.logf.kind = ds.kind; return render(); }

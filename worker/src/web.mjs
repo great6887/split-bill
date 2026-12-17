@@ -165,8 +165,13 @@ const bumpSeq = (db, L) => db.prep("UPDATE ledgers SET next_seq=next_seq+1 WHERE
 
 // ---------- views ----------
 function entryView(st, e) {
+  const shareMap = splitEqual(e.converted_amount, e.participants, e.payer_id);
+  const inParts = new Set(e.participants);
+  const excluded = st.inMembers.filter((m) => !inParts.has(m.id)).map((m) => ({ id: m.id, name: m.display_name }));
   return { no: e.seq, kind: "expense", item: e.item, amount: e.orig_amount, currency: e.currency, rate: e.rate, converted: e.converted_amount,
     payer_id: e.payer_id, payer: st.nameOf(e.payer_id), participants: e.participants, participant_names: e.participants.map(st.nameOf),
+    shares: e.participants.map((id) => ({ id, name: st.nameOf(id), amount: shareMap.get(id) })),
+    excluded, split_all: excluded.length === 0,
     category: e.category, spent_at: e.spent_at, recorder: st.nameOf(e.recorder_id), created_at: e.created_at, updated_at: e.updated_at,
     source_note: null };
 }
@@ -192,12 +197,18 @@ async function getLedger(db, st, me) {
   const rows = settleRows(st, rep);
   const oweTo = rows.filter((r) => !r.done && r.from === me.id).length;
   const creditors = rep.transfers.filter((t) => t.from === me.id);
-  const debtors = rep.transfers.filter((t) => t.from === me.id);
+  const debtors = rep.transfers.filter((t) => t.to === me.id);
   let state = mine.net > 0 ? "receive" : mine.net < 0 ? "pay" : "settled";
   const recovered = mine.net > 0 ? Math.max(0, mine.in - mine.out) : 0;
   const shares = [...shareText(st).values()];
   const entries = [...st.live.map((e) => ({ t: e.spent_at, seq: e.seq, v: entryView(st, e) })), ...st.settlements.map((p) => ({ t: p.spent_at, seq: p.seq, v: payView(st, p) }))]
     .sort((a, b) => b.t.localeCompare(a.t) || b.seq - a.seq);
+  const counts = new Map(st.members.map((m) => [m.id, { paid_count: 0, share_count: 0, repay_count: 0 }]));
+  for (const e of st.live) {
+    if (counts.has(e.payer_id)) counts.get(e.payer_id).paid_count++;
+    for (const id of e.participants) if (counts.has(id)) counts.get(id).share_count++;
+  }
+  for (const p of st.settlements) for (const id of new Set([p.from_id, p.to_id])) if (counts.has(id)) counts.get(id).repay_count++;
   return {
     ledger: { name: st.ledger.name, settle: st.settle, status: st.ledger.status, token: st.ledger.web_token },
     me: { id: me.id, name: me.display_name },
@@ -211,7 +222,8 @@ async function getLedger(db, st, me) {
     share_note: shareNote(st), share_groups: shareGroups(st),
     per_person: st.members.map((m) => ({ id: m.id, name: m.display_name, share: shareText(st).get(m.id) ?? 0 })),
     categories: largestRemainder(rep.byCategory, rep.total),
-    members: st.members.map((m) => ({ id: m.id, name: m.display_name, status: m.status, net: rep.rows.get(m.id).net, paid: rep.rows.get(m.id).paid, owed: rep.rows.get(m.id).owed })),
+    members: st.members.map((m) => { const r = rep.rows.get(m.id); return { id: m.id, name: m.display_name, status: m.status, net: r.net, paid: r.paid, owed: r.owed,
+      repaid_out: r.out, received_in: r.in, ...counts.get(m.id) }; }),
     in_members: st.inMembers.map((m) => ({ id: m.id, name: m.display_name })),
     recent: entries.slice(0, 3).map((x) => x.v),
     entry_count: entries.length,
